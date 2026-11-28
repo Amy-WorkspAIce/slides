@@ -1,6 +1,52 @@
 import { useEffect, useState } from "react";
 import { getPref, setPref, type Api, type SystemInfo } from "../api";
 
+function AiModel({ api }: { api: Api }) {
+  const [models, setModels] = useState<{ configured: boolean; models: string[]; error: string | null } | null>(null);
+  const [chosen, setChosen] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api.aiModels().then(setModels).catch(() => {});
+    api
+      .settings()
+      .then((s) => setChosen(s.ai_model ?? ""))
+      .catch(() => {});
+  }, [api]);
+  if (!models) return <p className="muted small">Checking the AI Platform…</p>;
+  if (!models.configured)
+    return <p className="muted small">No AI Platform is connected. Install Slides from the hub next to the AI Platform (it connects them), or set AMY_AI_URL and AMY_AI_KEY.</p>;
+  return (
+    <>
+      <p className="muted small">
+        Used for drafting decks, rewriting slides, splitting them and writing speaker notes. Larger models write better slides; small ones are
+        faster.
+      </p>
+      {models.error && <p className="error small">{models.error}</p>}
+      <label className="field">
+        <span className="field-label">Model</span>
+        <select
+          value={chosen}
+          onChange={async (e) => {
+            setChosen(e.target.value);
+            await api.saveSettings({ ai_model: e.target.value || null });
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2000);
+          }}
+        >
+          <option value="">Automatic (the first chat model)</option>
+          {chosen && !models.models.includes(chosen) && <option value={chosen}>{chosen} (not available)</option>}
+          {models.models.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </label>
+      {saved && <p className="ok small">Saved.</p>}
+    </>
+  );
+}
+
 type Theme = "dark" | "light" | "system";
 
 function applyTheme(theme: Theme) {
@@ -32,6 +78,11 @@ export function SettingsView({ api, onSignOut }: { api: Api; onSignOut: () => vo
           Any other MCP client can use Slides too: the endpoint is <code>{location.origin}/mcp</code>, with Slides' API key as a
           bearer token.
         </p>
+      </section>
+
+      <section className="card setting">
+        <h2>AI in the editor</h2>
+        <AiModel api={api} />
       </section>
 
       <section className="card setting">

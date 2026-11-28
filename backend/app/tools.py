@@ -27,7 +27,10 @@ INSTRUCTIONS = (
     "speaker notes. Read a deck with read_deck, build one with create_deck, and change it "
     "slide by slide (slides are numbered from 1). Put charts on slides with add_chart_slide "
     "(give the numbers; it draws them) and pictures with add_image_slide. Keep slides short: "
-    "a title and 3-6 bullets, with detail in the notes."
+    "a title and 3-6 bullets, with detail in the notes. For a custom arrangement, use the free "
+    "layout: positioned text boxes, images and shapes (add_element; x, y, w, h in a 1280 x 720 "
+    "slide). Adding an element to a layout slide turns it into a free slide, keeping its text "
+    "where it was. Prefer layouts unless asked for a specific arrangement."
 )
 
 DECK = {"type": "string", "description": "The deck's id or exact title"}
@@ -47,6 +50,29 @@ SLIDE = {
     "type": "object",
     "properties": {"layout": {"type": "string", "enum": list(model.LAYOUTS)}, **TEXT},
     "required": ["layout"],
+}
+ELEMENT = {
+    "x": {"type": "number", "description": "Left edge, 0-1280"},
+    "y": {"type": "number", "description": "Top edge, 0-720"},
+    "w": {"type": "number", "description": "Width in slide px"},
+    "h": {"type": "number", "description": "Height in slide px"},
+    "text": {"type": "string", "description": "Markdown ('- ' bullets, **bold**)"},
+    "shape": {"type": "string", "enum": list(model.SHAPES)},
+    "size": {"type": "integer", "description": "Font size in slide px (body 24-32, titles 40-64)"},
+    "bold": {"type": "boolean"},
+    "italic": {"type": "boolean"},
+    "align": {"type": "string", "enum": list(model.ALIGNS)},
+    "valign": {"type": "string", "enum": list(model.VALIGNS)},
+    "color": {
+        "type": "string",
+        "enum": list(model.COLORS),
+        "description": "Text color from the theme",
+    },
+    "fill": {
+        "type": "string",
+        "enum": list(model.FILLS),
+        "description": "Shape fill from the theme",
+    },
 }
 POSITION = {
     "type": "integer",
@@ -174,6 +200,13 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
         i = slide_index(row, args)
         deck = row["deck"]
         current = dict(deck["slides"][i])
+        fields = [k for k in TEXT if k != "notes" and args.get(k) not in (None, "")]
+        if current["layout"] == "free" and fields and args.get("layout") in (None, "", "free"):
+            raise ToolFailed(
+                f"Slide {i + 1} is a free slide (positioned elements); change its text with "
+                "update_element (read_deck lists the element ids), or give a layout to start "
+                "it over from fields."
+            )
         if args.get("layout") not in (None, ""):
             current["layout"] = args["layout"]
         changed = [k for k in TEXT if k in args and args[k] is not None]
@@ -203,7 +236,7 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
         if len(deck["slides"]) == 1:
             raise ToolFailed("That's the only slide; a deck keeps at least one.")
         gone = deck["slides"].pop(i)
-        label = gone.get("title") or gone.get("quote", "")[:40] or gone["layout"]
+        label = model.slide_label(gone)[:40] or gone["layout"]
         return change(row, deck, f'Deleted slide {i + 1} ("{label}").')
 
     def image_slide(row: dict, args: dict, src: str, title: str, note: str) -> str:
@@ -270,6 +303,98 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
         deck = row["deck"] | {"theme": theme}
         return change(row, deck, f"Theme is {theme}." + (" Renamed it." if title else ""), title)
 
+    def free_slide(row: dict, args: dict) -> tuple[int, dict, bool]:
+        i = slide_index(row, args)
+        slide = row["deck"]["slides"][i]
+        if slide["layout"] == "free":
+            return i, slide, False
+        return i, model.to_free(slide), True
+
+    def find_element(slide: dict, args: dict) -> int:
+        eid = str(args.get("element") or "").strip()
+        for j, e in enumerate(slide.get("elements") or []):
+            if e["id"] == eid:
+                return j
+        ids = ", ".join(e["id"] for e in slide.get("elements") or []) or "none"
+        raise ToolFailed(
+            f'No element "{eid}" on that slide. Its elements: {ids} (read_deck shows them).'
+        )
+
+    STYLE_KEYS = ("size", "bold", "italic", "align", "valign", "color", "fill")
+
+    def element_from(args: dict, base: dict | None = None) -> dict:
+        el = dict(base or {})
+        for k in ("kind", "x", "y", "w", "h", "text", "shape"):
+            if args.get(k) is not None:
+                el[k] = args[k]
+        style = dict(el.get("style") or {})
+        for k in STYLE_KEYS:
+            if args.get(k) is not None:
+                style[k] = args[k]
+        el["style"] = style
+        return el
+
+    async def add_element(args: dict) -> str:
+        row = get(args)
+        i, slide, converted = free_slide(row, args)
+        kind = args.get("kind")
+        if kind == "image":
+            raise ToolFailed(
+                "Put pictures on slides with add_image_slide; an image element needs a stored image."
+            )
+        el = element_from(args, {"z": len(slide.get("elements") or [])})
+        try:
+            el = model.clean_element(el, strict=True)
+        except model.DeckError as exc:
+            raise ToolFailed(str(exc)) from exc
+        slide = {**slide, "elements": [*(slide.get("elements") or []), el]}
+        deck = row["deck"]
+        deck["slides"][i] = strict(slide)
+        note = f"Added a {kind} element ({el['id']}) to slide {i + 1}."
+        if converted:
+            note += " The slide is now a free slide; its text stays where it was."
+        return change(row, deck, note)
+
+    async def update_element(args: dict) -> str:
+        row = get(args)
+        i = slide_index(row, args)
+        slide = row["deck"]["slides"][i]
+        if slide["layout"] != "free":
+            raise ToolFailed(
+                f"Slide {i + 1} uses the {slide['layout']} layout; change it with update_slide."
+            )
+        j = find_element(slide, args)
+        elements = list(slide["elements"])
+        if args.get("to_front") or args.get("to_back"):
+            el = elements.pop(j)
+            elements.insert(len(elements) if args.get("to_front") else 0, el)
+            j = elements.index(el)
+            for z, e in enumerate(elements):
+                e["z"] = z
+        try:
+            elements[j] = model.clean_element(element_from(args, elements[j]), strict=True)
+        except model.DeckError as exc:
+            raise ToolFailed(str(exc)) from exc
+        deck = row["deck"]
+        deck["slides"][i] = strict({**slide, "elements": elements})
+        return change(row, deck, f"Updated element {elements[j]['id']} on slide {i + 1}.")
+
+    async def delete_element(args: dict) -> str:
+        row = get(args)
+        i = slide_index(row, args)
+        slide = row["deck"]["slides"][i]
+        if slide["layout"] != "free":
+            raise ToolFailed(
+                f"Slide {i + 1} uses the {slide['layout']} layout; clear a field with update_slide instead."
+            )
+        j = find_element(slide, args)
+        elements = [e for k, e in enumerate(slide["elements"]) if k != j]
+        deck = row["deck"]
+        deck["slides"][i] = strict({**slide, "elements": elements})
+        return change(
+            row, deck, f"Removed element {slide['elements'][j]['id']} from slide {i + 1}."
+        )
+
     async def delete_deck(args: dict) -> str:
         row = get(args)
         decks.trash(row["id"])
@@ -310,7 +435,8 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
         McpTool(
             "read_deck",
             "Read a deck",
-            "Read a deck: every slide, numbered, with its layout, text and speaker notes.",
+            "Read a deck: every slide, numbered, with its layout, text and speaker notes (free "
+            "slides list their elements with ids and positions).",
             read_deck,
             {"deck": DECK},
             ["deck"],
@@ -413,6 +539,46 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
                 "title": {"type": "string", "description": "A new title (optional)"},
             },  # fmt: skip
             ["deck", "theme"],
+        ),
+        McpTool(
+            "add_element",
+            "Add a text box or shape",
+            "Put a positioned text box or shape (rect, ellipse) on a slide. The slide is 1280 "
+            "wide and 720 tall, (0, 0) is the top left; keep 60-80 px margins. Text is Markdown "
+            "('- ' bullets, **bold**). A layout slide becomes a free slide, keeping its text in "
+            "place. Pictures go on slides with add_image_slide.",
+            add_element,
+            {
+                "deck": DECK,
+                "slide_number": NUMBER,
+                **ELEMENT,
+                "kind": {"type": "string", "enum": ["text", "shape"]},
+            },
+            ["deck", "slide_number", "kind", "x", "y", "w", "h"],
+        ),
+        McpTool(
+            "update_element",
+            "Move or change an element",
+            "Change an element on a free slide: its position or size (slide is 1280 x 720), "
+            "text or style; to_front / to_back change the stacking. read_deck lists element ids.",
+            update_element,
+            {
+                "deck": DECK,
+                "slide_number": NUMBER,
+                "element": {"type": "string"},
+                **ELEMENT,
+                "to_front": {"type": "boolean"},
+                "to_back": {"type": "boolean"},
+            },  # fmt: skip
+            ["deck", "slide_number", "element"],
+        ),
+        McpTool(
+            "delete_element",
+            "Remove an element",
+            "Remove one element from a free slide (the deck's history keeps it).",
+            delete_element,
+            {"deck": DECK, "slide_number": NUMBER, "element": {"type": "string"}},
+            ["deck", "slide_number", "element"],
         ),
         McpTool(
             "delete_deck",

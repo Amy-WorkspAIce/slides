@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "../App";
-import { ago, whoDid, type Api, type DeckSummary } from "../api";
+import { DraftDialog } from "../ai";
+import { ago, whoDid, type Api, type Deck, type DeckSummary } from "../api";
 import { follow } from "../events";
 import { Icon } from "../icons";
 import { SlideFrame, SlideView } from "../slide";
@@ -13,6 +14,41 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiOn, setAiOn] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api
+      .system()
+      .then((i) => setAiOn(i.ai))
+      .catch(() => {});
+  }, [api]);
+
+  async function importFiles(files: FileList | null) {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      let last = null;
+      for (const f of Array.from(files)) last = await api.importFile(f);
+      if (files.length === 1 && last) go({ view: "deck", id: last.id });
+      else load();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  async function createFrom(title: string, deck: Deck) {
+    try {
+      const d = await api.create(title, deck);
+      go({ view: "deck", id: d.id });
+    } catch (e) {
+      onError(e);
+    }
+  }
 
   const load = useCallback(() => {
     api.decks(query, trash).then(setDecks).catch(onError);
@@ -51,9 +87,31 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
       <div className="section-head">
         <h1>{trash ? "Trash" : "Presentations"}</h1>
         {!trash && (
-          <button className="primary" disabled={busy} onClick={() => void create()}>
-            <Icon name="plus" /> New presentation
-          </button>
+          <div className="head-actions">
+            <input ref={fileInput} type="file" hidden multiple accept=".pptx" onChange={(e) => void importFiles(e.target.files)} />
+            <button className="secondary" disabled={busy} onClick={() => fileInput.current?.click()} title="PowerPoint files (.pptx)">
+              <Icon name="upload" /> Import
+            </button>
+            {aiOn && (
+              <button className="secondary" disabled={busy} onClick={() => setDrafting(true)} title="Describe it; Amy drafts the slides">
+                <Icon name="orbit" /> Draft with AI
+              </button>
+            )}
+            <button className="primary" disabled={busy} onClick={() => void create()}>
+              <Icon name="plus" /> New presentation
+            </button>
+          </div>
+        )}
+        {drafting && (
+          <DraftDialog
+            api={api}
+            onError={onError}
+            onClose={() => setDrafting(false)}
+            onCreate={(t, d) => {
+              setDrafting(false);
+              void createFrom(t, d);
+            }}
+          />
         )}
       </div>
       {trash ? (

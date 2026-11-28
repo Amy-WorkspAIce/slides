@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Slide, TextField, Theme } from "./api";
+import type { Slide, SlideElement, TextField, Theme } from "./api";
 
 /** Slides are drawn at 1280 x 720 and scaled to fit; the backend's .pptx export uses the same
  * measurements (app/export.py GEOMETRY), so what you see is what PowerPoint gets. */
@@ -41,10 +41,10 @@ export function Inline({ text }: { text: string }) {
   );
 }
 
-export function Body({ text }: { text: string }) {
+export function Body({ text, shrink = true }: { text: string; shrink?: boolean }) {
   const ls = lines(text);
   const counters: number[] = [];
-  const dense = ls.length > 7 ? Math.max(0.6, 1 - (ls.length - 7) * 0.07) : 1;
+  const dense = shrink && ls.length > 7 ? Math.max(0.6, 1 - (ls.length - 7) * 0.07) : 1;
   return (
     <div className="s-body" style={{ fontSize: `${dense}em` }}>
       {ls.map((l, i) => {
@@ -162,6 +162,7 @@ export function SlideView({ slide, theme, edit }: { slide: Slide; theme: Theme; 
           {(slide.caption || edit) && field("caption", "s-caption")}
         </>
       )}
+      {L === "free" && (slide.elements ?? []).map((el) => <ElementView key={el.id} el={el} />)}
       {L === "quote" && (
         <>
           <div className="s-quote-mark">“</div>
@@ -210,6 +211,41 @@ function Field({ name, cls, rich, value, edit }: { name: TextField; cls: string;
       onKeyDown={edit ? (e) => e.key === "Enter" && setEditing(true) : undefined}
     >
       {content}
+    </div>
+  );
+}
+
+// ---- free-layout elements (mirrors app/export.py _element) ----
+
+const VALIGN = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
+
+export function elementStyle(el: SlideElement): React.CSSProperties {
+  const st = el.style ?? {};
+  const base: React.CSSProperties = { left: el.x, top: el.y, width: el.w, height: el.h };
+  if (el.kind === "image") return base;
+  const fill = st.fill ?? "accent";
+  return {
+    ...base,
+    fontSize: st.size ?? 28,
+    fontWeight: st.bold ? 700 : undefined,
+    fontStyle: st.italic ? "italic" : undefined,
+    textAlign: st.align ?? "left",
+    justifyContent: VALIGN[st.valign ?? "top"],
+    color: `var(--s-${st.color ?? "ink"})`,
+    background: el.kind === "shape" ? (fill === "none" ? "transparent" : fill === "surface" ? "var(--s-bg)" : `var(--s-${fill})`) : undefined,
+  };
+}
+
+/** One positioned element, drawn as it's presented. */
+export function ElementView({ el, children }: { el: SlideElement; children?: ReactNode }) {
+  return (
+    <div className={`s-el s-el-${el.kind} ${el.shape === "ellipse" ? "ellipse" : ""}`} style={elementStyle(el)}>
+      {el.kind === "image" ? (
+        el.src ? <img src={el.src} alt="" draggable={false} /> : null
+      ) : (
+        el.text && <Body text={el.text} shrink={false} />
+      )}
+      {children}
     </div>
   );
 }

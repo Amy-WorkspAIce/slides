@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS revisions (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS revisions_by_deck ON revisions(deck_id, created_at);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 # The editor's saves update the latest revision while the same author keeps going.
@@ -286,6 +287,21 @@ class Database:
                 for (content,) in db.execute(sql):
                     found |= names_in(content)
         return found
+
+    # ---- settings ----
+
+    def setting(self, key: str, default: str = "") -> str:
+        with self.connect() as db:
+            row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.connect() as db:
+            db.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
 
     # ---- revisions ----
 

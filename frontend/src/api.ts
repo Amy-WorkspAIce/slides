@@ -96,6 +96,25 @@ export class Api {
     return this.request<{ src: string }>("/api/images", { method: "POST", body: form });
   };
 
+  /** A layout slide as positioned elements, placed where the layout draws them. */
+  convertFree = (slide: Slide) => this.request<Slide>("/api/convert-free", { method: "POST", body: JSON.stringify({ slide }) });
+  importFile = (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return this.request<DeckDoc>("/api/import", { method: "POST", body: form });
+  };
+
+  settings = () => this.request<AppSettings>("/api/settings");
+  saveSettings = (s: AppSettings) => this.request<AppSettings>("/api/settings", { method: "PUT", body: JSON.stringify(s) });
+  aiModels = () => this.request<{ configured: boolean; models: string[]; error: string | null }>("/api/ai/models");
+  aiDeck = (prompt: string, slides: number, theme: Theme) =>
+    this.request<{ title: string; deck: Deck }>("/api/ai/deck", { method: "POST", body: JSON.stringify({ prompt, slides, theme }) });
+  aiRewrite = (slide: Slide, mode: RewriteMode, instruction = "") =>
+    this.request<{ slide: Slide }>("/api/ai/rewrite", { method: "POST", body: JSON.stringify({ slide, mode, instruction }) });
+  aiNotes = (title: string, slides: Slide[]) =>
+    this.request<{ notes: string[] }>("/api/ai/notes", { method: "POST", body: JSON.stringify({ title, slides }) });
+  aiSplit = (slide: Slide) => this.request<{ slides: Slide[] }>("/api/ai/split", { method: "POST", body: JSON.stringify({ slide }) });
+
   /** Download an export through fetch (it needs the key header), then save it. */
   async download(id: string) {
     const resp = await this.raw(`/api/decks/${id}/export?format=pptx`);
@@ -107,7 +126,7 @@ export class Api {
   }
 }
 
-export const LAYOUTS = ["title", "section", "bullets", "two_column", "image", "quote"] as const;
+export const LAYOUTS = ["title", "section", "bullets", "two_column", "image", "quote", "free"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 export const LAYOUT_NAMES: Record<Layout, string> = {
   title: "Title",
@@ -116,11 +135,39 @@ export const LAYOUT_NAMES: Record<Layout, string> = {
   two_column: "Two columns",
   image: "Image",
   quote: "Quote",
+  free: "Free layout",
 };
 
 export type TextField = "title" | "subtitle" | "body" | "left" | "right" | "caption" | "quote" | "attribution" | "notes";
 
-export type Slide = { id: string; layout: Layout; image?: string } & Partial<Record<TextField, string>>;
+export type ElementStyle = {
+  size?: number;
+  bold?: boolean;
+  italic?: boolean;
+  align?: "left" | "center" | "right";
+  valign?: "top" | "middle" | "bottom";
+  color?: "ink" | "muted" | "accent" | "accent2";
+  fill?: "none" | "accent" | "accent2" | "muted" | "ink" | "surface";
+};
+
+/** A positioned element on a free slide; x, y, w, h are in the 1280 x 720 slide. */
+export type SlideElement = {
+  id: string;
+  kind: "text" | "image" | "shape";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  text?: string;
+  src?: string;
+  shape?: "rect" | "ellipse";
+  style?: ElementStyle;
+};
+
+export type Slide = { id: string; layout: Layout; image?: string; elements?: SlideElement[] } & Partial<Record<TextField, string>>;
+export type RewriteMode = "shorter" | "punchier" | "detail" | "custom";
+export type AppSettings = { ai_model: string | null };
 export type Theme = "dark" | "light";
 export type Deck = { theme: Theme; slides: Slide[] };
 

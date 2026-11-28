@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import __version__, export
+from app import __version__, assist, export, importer
+from app import deck as model
+from app.ai import AIClient, AIError
 from app.db import Conflict
 from app.deck import DeckError
 from app.images import TYPES, ImageError, Images
@@ -127,6 +129,33 @@ async def restore_deck(request: Request, deck_id: str) -> dict:
     return _get(request, deck_id)
 
 
+class SlideBody(BaseModel):
+    slide: dict
+
+
+@router.post("/convert-free")
+async def convert_free(body: SlideBody) -> dict:
+    """A layout slide as positioned elements, placed where the layout draws them."""
+    try:
+        return model.to_free(body.slide)
+    except DeckError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/import", status_code=201)
+async def import_deck(request: Request, file: UploadFile = File(...)) -> dict:  # noqa: B008
+    data = await file.read(MAX_UPLOAD * 3 + 1)
+    if len(data) > MAX_UPLOAD * 3:
+        raise HTTPException(413, "That file is too big (60 MB at most).")
+    if not (file.filename or "").lower().endswith(".pptx"):
+        raise HTTPException(400, "Import a PowerPoint file (.pptx).")
+    try:
+        title, deck = importer.import_pptx(file.filename or "Imported", data, _images(request))
+    except importer.ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return _decks(request).create(title, deck, author="import", note=f"Imported {file.filename}")
+
+
 # ---- revisions ----
 
 
@@ -154,6 +183,94 @@ async def restore_revision(request: Request, deck_id: str, rev_id: str) -> dict:
         deck_id, title=rev["title"], deck=rev["deck"], author="you",
         note=f"Restored version {rev['version']}", new_revision=True,
     )  # fmt: skip
+
+
+# ---- AI in the editor ----
+
+
+def _ai(request: Request) -> AIClient:
+    return request.app.state.ai
+
+
+class AppSettings(BaseModel):
+    ai_model: str | None = Field(default=None, max_length=200)
+
+
+@router.get("/settings")
+async def get_settings(request: Request) -> dict:
+    return {"ai_model": _decks(request).db.setting("ai_model") or None}
+
+
+@router.put("/settings")
+async def put_settings(request: Request, body: AppSettings) -> dict:
+    _decks(request).db.set_setting("ai_model", (body.ai_model or "").strip())
+    return await get_settings(request)
+
+
+@router.get("/ai/models")
+async def ai_models(request: Request) -> dict:
+    ai = _ai(request)
+    if not ai.configured:
+        return {"configured": False, "models": [], "error": None}
+    try:
+        return {"configured": True, "models": [m.id for m in await ai.chat_models()], "error": None}
+    except AIError as exc:
+        return {"configured": True, "models": [], "error": str(exc)}
+
+
+async def _run_ai(request: Request, job):
+    ai = _ai(request)
+    try:
+        name = await assist.pick_model(ai, _decks(request).db)
+        return await job(ai, name)
+    except AIError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    except DeckError as exc:
+        raise HTTPException(502, f"The model's answer didn't fit a slide: {exc}") from exc
+
+
+class DraftRequest(BaseModel):
+    prompt: str = Field(min_length=3, max_length=8000)
+    slides: int = Field(default=8, ge=2, le=30)
+    theme: str = "dark"
+
+
+class RewriteRequest(BaseModel):
+    slide: dict
+    mode: Literal["shorter", "punchier", "detail", "custom"] = "shorter"
+    instruction: str = Field(default="", max_length=2000)
+
+
+class NotesRequest(BaseModel):
+    title: str = Field(default="", max_length=300)
+    slides: list[dict] = Field(min_length=1, max_length=60)
+
+
+@router.post("/ai/deck")
+async def ai_deck(request: Request, body: DraftRequest) -> dict:
+    """A deck drafted from a prompt: {title, deck}, not saved."""
+    return await _run_ai(
+        request, lambda ai, name: assist.new_deck(ai, name, body.prompt, body.slides, body.theme)
+    )
+
+
+@router.post("/ai/rewrite")
+async def ai_rewrite(request: Request, body: RewriteRequest) -> dict:
+    slide = await _run_ai(
+        request, lambda ai, name: assist.rewrite(ai, name, body.slide, body.mode, body.instruction)
+    )
+    return {"slide": slide}
+
+
+@router.post("/ai/notes")
+async def ai_notes(request: Request, body: NotesRequest) -> dict:
+    out = await _run_ai(request, lambda ai, name: assist.notes(ai, name, body.title, body.slides))
+    return {"notes": out}
+
+
+@router.post("/ai/split")
+async def ai_split(request: Request, body: SlideBody) -> dict:
+    return {"slides": await _run_ai(request, lambda ai, name: assist.split(ai, name, body.slide))}
 
 
 # ---- export ----

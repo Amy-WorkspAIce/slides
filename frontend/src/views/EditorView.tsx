@@ -11,9 +11,12 @@ import {
   type DeckDoc,
   type Layout,
   type Slide,
+  type SlideElement,
   type TextField,
 } from "../api";
+import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
+import { FreeCanvas, FreeTools, newElement } from "../free";
 import { Icon } from "../icons";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
@@ -49,6 +52,9 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [panel, setPanel] = useState(false);
   const [presenting, setPresenting] = useState<number | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [aiOn, setAiOn] = useState(false);
 
   // What the server has: its version, and whether we hold changes it doesn't.
   const version = useRef(0);
@@ -76,6 +82,10 @@ export function EditorView({ api, id, onError, go }: Props) {
 
   useEffect(() => {
     api.deck(id).then(show).catch(onError);
+    api
+      .system()
+      .then((info) => setAiOn(info.ai))
+      .catch(() => {});
   }, [api, id, show, onError]);
 
   const save = useCallback(async () => {
@@ -165,6 +175,65 @@ export function EditorView({ api, id, onError, go }: Props) {
     update((d) => ({ ...d, slides: d.slides.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
   }
 
+  function setElements(i: number, elements: SlideElement[]) {
+    setSlide(i, { elements });
+  }
+
+  function replaceSlide(i: number, next: Slide) {
+    update((d) => ({ ...d, slides: d.slides.map((s, j) => (j === i ? next : s)) }));
+  }
+
+  /** Switching to the free layout places the slide's text where it was; switching back to a
+   * layout starts that layout from the slide's words. */
+  async function changeLayout(i: number, layout: Layout) {
+    const s = deckRef.current!.slides[i];
+    if (layout === s.layout) return;
+    if (layout === "free") {
+      try {
+        replaceSlide(i, await api.convertFree(s));
+      } catch (e) {
+        onError(e);
+      }
+      return;
+    }
+    if (s.layout === "free") {
+      if (!confirm("Use a layout for this slide? Its boxes are replaced by the layout's fields (the version before stays in History).")) return;
+      const words = (s.elements ?? []).filter((e) => e.text).sort((a, b) => a.y - b.y || a.x - b.x);
+      replaceSlide(i, {
+        id: s.id,
+        layout,
+        notes: s.notes,
+        title: words[0]?.text?.split("\n")[0] ?? "",
+        body: words.slice(1).map((e) => e.text).join("\n"),
+      });
+      setSelected(null);
+      return;
+    }
+    setSlide(i, { layout });
+  }
+
+  function acceptProposal(p: Proposal) {
+    if (p.kind === "slide") {
+      const i = deckRef.current!.slides.findIndex((s) => s.id === p.before.id);
+      if (i >= 0) replaceSlide(i, { ...p.after, id: p.before.id });
+    } else if (p.kind === "notes") {
+      update((d) => ({
+        ...d,
+        slides: d.slides.map((s) => {
+          const k = p.slides.findIndex((x) => x.id === s.id);
+          return k >= 0 && p.notes[k] ? { ...s, notes: p.notes[k] } : s;
+        }),
+      }));
+    } else {
+      const i = deckRef.current!.slides.findIndex((s) => s.id === p.before.id);
+      if (i >= 0) {
+        const fresh = p.slides.map((s, k) => ({ ...s, id: k === 0 ? p.before.id : newId() }));
+        update((d) => ({ ...d, slides: [...d.slides.slice(0, i), ...fresh, ...d.slides.slice(i + 1)] }));
+      }
+    }
+    setProposal(null);
+  }
+
   function addSlide(layout: Layout) {
     const at = current + 1;
     update((d) => ({ ...d, slides: [...d.slides.slice(0, at), { id: newId(), layout }, ...d.slides.slice(at)] }));
@@ -201,7 +270,23 @@ export function EditorView({ api, id, onError, go }: Props) {
     try {
       const { src } = await api.uploadImage(files[0]);
       const s = deckRef.current!.slides[at];
-      setSlide(at, s.layout === "image" ? { image: src } : { layout: "image", image: src });
+      if (s.layout === "free") {
+        // Placed in the middle at its own proportions, up to 640 x 480.
+        let w = 640;
+        let h = 480;
+        try {
+          const bmp = await createImageBitmap(files[0]);
+          const k = Math.min(640 / bmp.width, 480 / bmp.height, 1);
+          w = Math.round(bmp.width * k);
+          h = Math.round(bmp.height * k);
+        } catch {
+          // keep the default box
+        }
+        const els = s.elements ?? [];
+        const el = newElement("image", els.length, { src, w, h, x: Math.round((1280 - w) / 2), y: Math.round((720 - h) / 2) });
+        setElements(at, [...els, el]);
+        setSelected(el.id);
+      } else setSlide(at, s.layout === "image" ? { image: src } : { layout: "image", image: src });
       setNotice("");
     } catch (e) {
       setNotice("");
@@ -321,7 +406,14 @@ export function EditorView({ api, id, onError, go }: Props) {
               onDragEnd={() => setDragging(null)}
             >
               <span className="rail-number readout">{i + 1}</span>
-              <button className="rail-thumb" onClick={() => setCurrent(i)} aria-label={`Slide ${i + 1}: ${s.title || s.quote || LAYOUT_NAMES[s.layout]}`}>
+              <button
+                className="rail-thumb"
+                onClick={() => {
+                  setCurrent(i);
+                  setSelected(null);
+                }}
+                aria-label={`Slide ${i + 1}: ${s.title || s.quote || LAYOUT_NAMES[s.layout]}`}
+              >
                 <SlideFrame>
                   <SlideView slide={s} theme={deck.theme} />
                 </SlideFrame>
@@ -349,7 +441,7 @@ export function EditorView({ api, id, onError, go }: Props) {
             <select
               value={slide.layout}
               aria-label="Layout"
-              onChange={(e) => setSlide(current, { layout: e.target.value as Layout })}
+              onChange={(e) => void changeLayout(current, e.target.value as Layout)}
             >
               {LAYOUTS.map((l) => (
                 <option key={l} value={l}>
@@ -389,6 +481,7 @@ export function EditorView({ api, id, onError, go }: Props) {
                 <Icon name="trash" />
               </button>
             </span>
+            {aiOn && <AiMenu api={api} title={title} deck={deck} current={current} onProposal={setProposal} onError={onError} />}
             {slide.layout === "image" && slide.image && (
               <button className="link small" onClick={() => setSlide(current, { image: undefined })}>
                 Remove image
@@ -405,8 +498,27 @@ export function EditorView({ api, id, onError, go }: Props) {
               }}
             />
           </div>
+          {slide.layout === "free" && (
+            <FreeTools
+              slide={slide}
+              selected={selected}
+              onSelect={setSelected}
+              onChange={(els) => setElements(current, els)}
+              onAddImage={() => picker.current?.click()}
+            />
+          )}
           <div className="stage-slide">
             <SlideFrame>
+              {slide.layout === "free" ? (
+                <FreeCanvas
+                  key={slide.id}
+                  slide={slide}
+                  theme={deck.theme}
+                  selected={selected}
+                  onSelect={setSelected}
+                  onChange={(els) => setElements(current, els)}
+                />
+              ) : (
               <SlideView
                 key={slide.id}
                 slide={slide}
@@ -416,6 +528,7 @@ export function EditorView({ api, id, onError, go }: Props) {
                   onPickImage: () => picker.current?.click(),
                 }}
               />
+              )}
             </SlideFrame>
           </div>
           <label className="notes">
@@ -449,6 +562,7 @@ export function EditorView({ api, id, onError, go }: Props) {
         ))}
       </div>
 
+      {proposal && <ProposalDialog proposal={proposal} theme={deck.theme} onAccept={() => acceptProposal(proposal)} onClose={() => setProposal(null)} />}
       {presenting !== null && <Present deck={deck} start={presenting} onClose={endPresenting} />}
     </div>
   );

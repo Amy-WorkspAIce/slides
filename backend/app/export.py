@@ -1,7 +1,8 @@
 """PowerPoint (.pptx) export: 16:9, each layout drawn as the editor draws it.
 
 Positions are in the editor's slide pixels (1280 x 720, 96 per inch), so both share one set of
-measurements (``GEOMETRY``, mirrored in the frontend's slide styles).
+measurements (``deck.GEOMETRY``, mirrored in the frontend's slide styles). Free slides place
+each element at its own position.
 """
 
 import io
@@ -15,7 +16,7 @@ from pptx.util import Emu, Pt
 from app import deck as model
 from app.images import Images
 
-W, H = 1280, 720
+W, H = model.W, model.H
 EMU_PER_PX = 9525  # 914400 EMU per inch / 96 px per inch
 
 THEMES = {
@@ -28,23 +29,7 @@ THEMES = {
 }  # fmt: skip
 FONT = "Arial"
 
-# x, y, w, h in slide pixels; size in pixels (points = px * 0.75).
-GEOMETRY = {
-    "title": {"title": (80, 220, 1120, 170, 64), "subtitle": (80, 410, 1120, 110, 28)},
-    "section": {"title": (80, 270, 1120, 140, 56), "subtitle": (80, 420, 1120, 90, 26)},
-    "bullets": {"title": (80, 50, 1120, 100, 42), "body": (80, 180, 1120, 490, 28)},
-    "two_column": {
-        "title": (80, 50, 1120, 100, 42),
-        "left": (80, 180, 540, 490, 26),
-        "right": (660, 180, 540, 490, 26),
-    },
-    "image": {
-        "title": (80, 40, 1120, 90, 38),
-        "image": (80, 150, 1120, 480, 0),
-        "caption": (80, 640, 1120, 50, 20),
-    },  # fmt: skip
-    "quote": {"quote": (140, 170, 1000, 330, 40), "attribution": (140, 520, 1000, 60, 24)},
-}
+GEOMETRY = model.GEOMETRY
 
 
 def px(v: float) -> Emu:
@@ -72,6 +57,10 @@ def export_pptx(title: str, deck: dict, images: Images | None = None) -> bytes:
 
 def _draw(slide, s: dict, c: dict, images: Images | None) -> None:
     layout = s["layout"]
+    if layout == "free":
+        for el in s.get("elements") or []:
+            _element(slide, el, c, images)
+        return
     g = GEOMETRY[layout]
     if layout == "title":
         _bar(slide, (W - 120) / 2, 196, 120, 6, c["accent"])
@@ -191,3 +180,65 @@ def _picture(slide, box, src: str, images: Images | None, c: dict) -> None:
     dw, dh = iw * scale, ih * scale
     slide.shapes.add_picture(io.BytesIO(found[0]), px(x + (w - dw) / 2), px(y + (h - dh) / 2),
                              px(dw), px(dh))  # fmt: skip
+
+
+FILL_ROLE = {"accent": "accent", "accent2": "accent2", "muted": "muted", "ink": "ink"}
+ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
+ANCHOR = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}
+
+
+def _element(slide, el: dict, c: dict, images: Images | None) -> None:
+    x, y, w, h = el["x"], el["y"], el["w"], el["h"]
+    st = el.get("style") or {}
+    if el["kind"] == "image":
+        _picture(slide, (x, y, w, h, 0), el.get("src", ""), images, c)
+        return
+    if el["kind"] == "shape":
+        kind = MSO_SHAPE.OVAL if el.get("shape") == "ellipse" else MSO_SHAPE.RECTANGLE
+        shape = slide.shapes.add_shape(kind, px(x), px(y), px(w), px(h))
+        fill = st.get("fill", "accent")
+        if fill == "none":
+            shape.fill.background()
+        else:
+            shape.fill.solid()
+            shape.fill.fore_color.rgb = RGBColor.from_string(
+                c["bg"] if fill == "surface" else c[FILL_ROLE[fill]]
+            )
+        shape.line.fill.background()
+        tf = shape.text_frame
+        tf.word_wrap = True
+        if not el.get("text"):
+            return
+    else:
+        tf = _frame(slide, (x, y, w, h, 0))
+    tf.vertical_anchor = ANCHOR.get(st.get("valign", "top"), MSO_ANCHOR.TOP)
+    _paragraphs(tf, el.get("text", ""), st, c)
+
+
+def _paragraphs(tf, text: str, st: dict, c: dict) -> None:
+    """Element text: the same little Markdown as slide bodies, in the element's style."""
+    size = st.get("size", 28)
+    color = c[st.get("color", "ink")]
+    first = True
+    numbers: dict[int, int] = {}
+    for ln in model.lines(text):
+        p = tf.paragraphs[0] if first else tf.add_paragraph()
+        first = False
+        p.alignment = ALIGN.get(st.get("align", "left"), PP_ALIGN.LEFT)
+        p.space_after = Pt(size * 0.75 * 0.3)
+        indent = "    " * ln["level"]
+        marker = ""
+        if ln["kind"] == "number":
+            numbers[ln["level"]] = numbers.get(ln["level"], 0) + 1
+            marker = f"{indent}{numbers[ln['level']]}. "
+        elif ln["kind"] == "bullet":
+            marker = f"{indent}{'•' if ln['level'] == 0 else '–'}  "
+        if marker:
+            r = p.add_run()
+            r.text = marker
+            _style(r, size, c["accent"] if ln["kind"] == "bullet" else c["muted"])
+        for style, piece in model.runs(ln["text"]):
+            r = p.add_run()
+            r.text = piece
+            _style(r, size, color, st.get("bold") or style == "bold",
+                   st.get("italic") or style == "italic", style == "code")  # fmt: skip

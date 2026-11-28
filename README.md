@@ -6,24 +6,38 @@ about our Q3 results", "add a chart of revenue by quarter after slide 2", "tight
 on slide 4") and Amy writes the slides, with speaker notes. Every change, yours or Amy's, is
 kept in the deck's history.
 
-## Features (v0.1)
+## Features (v0.2)
 
 - **Layouts**: title, section, title and bullets, two columns, image (with caption), quote.
   Text is edited in place on the slide; bullets are written one per line (`- point`, indent
   two spaces for a sub-point) with `**bold**`, `*italic*` and `` `code` ``.
+- **Free layout**: place text boxes, images, rectangles and ellipses anywhere. Drag to move,
+  handles to resize (Shift keeps proportions), guides snap to the slide's edges, centre and
+  other elements (Alt to place freely), arrows nudge (Shift: 10 px), double-click to type,
+  Ctrl+D duplicates, bring to front / send to back. Any layout slide turns into a free slide
+  with its text exactly where it was.
 - **Slides** down the side: add, duplicate, delete, reorder (drag or the arrows).
 - **Images**: toolbar button, paste or drop onto the slide.
 - **Speaker notes** under every slide. **Dark and light** themes.
 - **Present**: full screen, arrows / space / Page Up and Down / Home / End, click to go on, Esc
   to stop.
-- **Export** to PowerPoint (.pptx, with notes and images), or print / save as PDF (one slide
-  per page).
+- **Import** PowerPoint (.pptx): titles, bullets with their levels, pictures and speaker notes.
+  Slides that are clearly a title, bullet or picture slide get that layout; the rest keep their
+  shapes where they were, as free slides.
+- **Export** to PowerPoint (.pptx, with notes, images and free-layout positions), or print /
+  save as PDF (one slide per page).
+- **AI in the editor** (with an AI Platform connected; pick the model in Settings): **draft a
+  deck** from a description, **rewrite a slide** (shorter, punchier, more detail, or your own
+  instruction), **split** a crowded slide into 2-3, and **write speaker notes** for a slide or
+  the whole deck. Every result is shown before it changes anything.
 - **History**: every version, who made it (you or Amy); preview and restore. **Live**: when
   Amy changes a deck you have open, it updates in place. **Trash** keeps deleted decks 30 days.
 - **Amy's tools (MCP)** at `/mcp`: `list_decks`, `read_deck`, `create_deck`, `add_slide`,
   `update_slide`, `move_slide`, `delete_slide`, `add_chart_slide` (bar, line, area, pie,
-  scatter... drawn from numbers), `add_image_slide` (from a URL or base64), `set_deck_theme`,
-  `delete_deck` (asks first).
+  scatter... drawn from numbers), `add_image_slide` (from a URL or base64), `add_element`,
+  `update_element`, `delete_element` (text boxes and shapes on free slides, in the 1280 x 720
+  slide space), `set_deck_theme`, `delete_deck` (asks first). `read_deck` lists each free
+  slide's elements with their ids and positions.
 
 ## Install
 
@@ -61,6 +75,14 @@ All under `/api`, with `Authorization: Bearer <key>`:
 | GET | `/api/decks/{id}/export?format=pptx` | Download as PowerPoint. |
 | POST | `/api/images` | Multipart `file` (PNG, JPEG, GIF, WebP): `{src}` to put on a slide. |
 | GET | `/images/{name}` | A stored image. No key needed (an `<img>` can't send one): the random name is the key. |
+| POST | `/api/import` | Multipart `file`: a .pptx; creates a deck. |
+| POST | `/api/convert-free` | `{slide}`: the slide as positioned elements (not saved). |
+| GET/PUT | `/api/settings` | `{ai_model}`: the AI Platform model the editor uses (empty: the first chat model). |
+| GET | `/api/ai/models` | `{configured, models, error}`. |
+| POST | `/api/ai/deck` | `{prompt, slides, theme}` → `{title, deck}`: a draft, not saved. |
+| POST | `/api/ai/rewrite` | `{slide, mode: shorter\|punchier\|detail\|custom, instruction}` → `{slide}`. |
+| POST | `/api/ai/notes` | `{title, slides}` → `{notes}`, one per slide. |
+| POST | `/api/ai/split` | `{slide}` → `{slides}` (2-3). |
 | GET | `/api/events[?deck=id]` | Server-sent events: `{type: created\|changed\|deleted, deck, version, by}`. |
 | POST | `/mcp` | MCP (Streamable HTTP, JSON responses). |
 
