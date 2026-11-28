@@ -222,7 +222,7 @@ a.deck-open:hover .deck-cover { border-color: var(--magenta); }
 .s-bar-title { left: 580px; top: 196px; width: 120px; height: 6px; }
 .s-bar-section { left: 80px; top: 250px; width: 120px; height: 6px; }
 .s-bar-head { left: 80px; top: 158px; width: 80px; height: 4px; }
-.s-field { position: absolute; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.2; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; }
+.s-field { position: absolute; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; line-height: 1.2; }
 .s-field code { font-family: var(--font-mono); font-size: 0.9em; }
 .s-title { font-weight: 700; }
 .layout-title .s-title { left: 80px; top: 220px; width: 1120px; height: 170px; font-size: 64px; text-align: center; display: flex; flex-direction: column; justify-content: flex-end; }
