@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "slides",
+  "name": "Slides",
+  "description": "Presentations, like PowerPoint or Google Slides, that Amy can build and edit from chat. Present full screen, export to PowerPoint or PDF.",
+  "icon": "https://raw.githubusercontent.com/Amy-WorkspAIce/brand/main/logos/amy-workspaice-app-icon-512.png",
+  "image": "ghcr.io/amy-workspaice/slides",
+  "port": 8520,
+  "health": "/health",
+  "data": "/data",
+  "key_env": "AMY_API_KEY",
+  "mcp": "/mcp",
+  "requires": {
+    "ai": {
+      "url_env": "AMY_AI_URL",
+      "key_env": "AMY_AI_KEY",
+      "optional": true
+    }
+  },
+  "available": true
+}
