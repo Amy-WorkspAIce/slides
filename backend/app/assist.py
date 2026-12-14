@@ -9,8 +9,9 @@ editor couldn't. Nothing is saved here: the editor shows the result and the user
 import json
 import re
 
+from amy_common.ai import AIClient, AIError
+
 from app import deck as model
-from app.ai import AIClient, AIError
 from app.db import Database
 
 LAYOUT_GUIDE = (

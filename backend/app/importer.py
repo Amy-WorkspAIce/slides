@@ -9,12 +9,12 @@ bullet levels, pictures are stored like uploads, and speaker notes come along.
 import io
 import re
 
+from amy_common.images import ImageError, Images
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.util import Emu
 
 from app import deck as model
-from app.images import ImageError, Images
 
 TITLE_TYPES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE}
 IGNORED = {PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER}

@@ -6,17 +6,17 @@ import logging
 from contextlib import asynccontextmanager
 
 import httpx
+from amy_common.ai import AIClient
+from amy_common.images import Images
+from amy_common.mcp import McpServer
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__, routes, tools
-from app.ai import AIClient
 from app.config import Settings, get_settings
 from app.db import Database
-from app.images import Images
-from app.mcp import McpServer
 from app.security import load_or_create_api_key
 from app.service import Decks, Events
 
@@ -42,7 +42,7 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.state.http = http or httpx.AsyncClient(timeout=30)
     app.state.decks = Decks(Database(settings.data_dir / "slides.db"), Events())
     app.state.images = Images(settings.data_dir / "images")
-    app.state.ai = AIClient(settings.ai_url, settings.ai_key, app.state.http)
+    app.state.ai = AIClient(settings.ai_url, settings.ai_key, app.state.http, app="Slides")
     app.state.mcp = McpServer(
         "Slides",
         __version__,

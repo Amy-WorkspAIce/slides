@@ -7,6 +7,7 @@ each element at its own position.
 
 import io
 
+from amy_common.images import Images
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -14,7 +15,6 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Pt
 
 from app import deck as model
-from app.images import Images
 
 W, H = model.W, model.H
 EMU_PER_PX = 9525  # 914400 EMU per inch / 96 px per inch
