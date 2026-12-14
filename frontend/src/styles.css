@@ -340,3 +340,11 @@ summary.busy { opacity: 0.8; cursor: progress; }
   .print-page { width: 1280px; height: 720px; overflow: hidden; break-after: page; page-break-after: always; }
   .print-page:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* ---- phones ---- */
+/* Page titles and their buttons share a row on wide screens; on narrow ones the buttons move under the title. */
+.section-head { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  /* iPhone Safari zooms the whole page into any text field smaller than 16px when it gets focus. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not(.cell-input), textarea:not(.s-field), select { font-size: 16px; }
+}
