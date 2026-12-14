@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPref, setPref, type Api, type SystemInfo } from "../api";
+import { SuiteThemeNote, useSuiteTheme } from "../suite/theme";
 
 function AiModel({ api }: { api: Api }) {
   const [models, setModels] = useState<{ configured: boolean; models: string[]; error: string | null } | null>(null);
@@ -57,6 +58,7 @@ function applyTheme(theme: Theme) {
 export function SettingsView({ api, onSignOut }: { api: Api; onSignOut: () => void }) {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [theme, setTheme] = useState<Theme>(((getPref("theme") as Theme) || "dark"));
+  const suite = useSuiteTheme();
 
   useEffect(() => {
     api.system().then(setInfo).catch(() => {});
@@ -87,21 +89,25 @@ export function SettingsView({ api, onSignOut }: { api: Api; onSignOut: () => vo
 
       <section className="card setting">
         <h2>Appearance</h2>
-        <div className="segmented" role="group" aria-label="Theme">
-          {(["dark", "light", "system"] as Theme[]).map((t) => (
-            <button
-              key={t}
-              className={theme === t ? "active" : ""}
-              onClick={() => {
-                setTheme(t);
-                setPref("theme", t);
-                applyTheme(t);
-              }}
-            >
-              {t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)}
-            </button>
-          ))}
-        </div>
+        {suite ? (
+          <SuiteThemeNote suite={suite} />
+        ) : (
+          <div className="segmented" role="group" aria-label="Theme">
+            {(["dark", "light", "system"] as Theme[]).map((t) => (
+              <button
+                key={t}
+                className={theme === t ? "active" : ""}
+                onClick={() => {
+                  setTheme(t);
+                  setPref("theme", t);
+                  applyTheme(t);
+                }}
+              >
+                {t === "system" ? "Match system" : t[0].toUpperCase() + t.slice(1)}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="card setting">
