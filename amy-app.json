@@ -17,5 +17,10 @@
       "optional": true
     }
   },
+  "provides": {
+    "slides": {
+      "key_env": "AMY_API_KEY"
+    }
+  },
   "available": true
 }
