@@ -353,3 +353,12 @@ summary.busy { opacity: 0.8; cursor: progress; }
 .brand-custom { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .brand-logo.custom { display: block; max-height: 28px; max-width: 180px; object-fit: contain; }
 .brand-name { font: var(--type-h2); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Drag and drop that works on phones (src/drag.ts, AMY-84) */
+[data-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html.is-dragging, html.is-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.drag-ghost { box-shadow: var(--shadow-pop); outline: 1px solid var(--magenta); }
+[data-drop-over] { outline: 2px dashed var(--magenta); outline-offset: -2px; }
+.rail-item[data-drop-over] { outline: none; }
+/* Snapping would pull each auto-scroll step straight back. */
+html.is-dragging * { scroll-snap-type: none !important; }

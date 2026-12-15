@@ -17,6 +17,7 @@ import {
 import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
 import { FreeCanvas, FreeTools, newElement } from "../free";
+import { useDrag } from "../drag";
 import { Icon } from "../icons";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
@@ -51,7 +52,17 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [deleted, setDeleted] = useState(false);
   const [panel, setPanel] = useState(false);
   const [presenting, setPresenting] = useState<number | null>(null);
-  const [dragging, setDragging] = useState<number | null>(null);
+  // Reorder slides by dragging them in the rail; works on phones (long-press) too.
+  const drag = useDrag<string>({
+    onMove: (id, target) => {
+      if (!target) return;
+      const from = deckRef.current!.slides.findIndex((x) => x.id === id);
+      const to = Number(target.id);
+      if (from >= 0 && from !== to) move(from, to);
+    },
+    onDrop: () => {},
+  });
+  const dragging = drag.dragging === null ? null : deck?.slides.findIndex((x) => x.id === drag.dragging) ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [aiOn, setAiOn] = useState(false);
@@ -390,20 +401,8 @@ export function EditorView({ api, id, onError, go }: Props) {
             <li
               key={s.id}
               className={`rail-item ${i === current ? "current" : ""} ${dragging === i ? "dragging" : ""}`}
-              draggable
-              onDragStart={(e) => {
-                setDragging(i);
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(e) => {
-                if (dragging === null) return;
-                e.preventDefault();
-                if (dragging !== i) {
-                  move(dragging, i);
-                  setDragging(i);
-                }
-              }}
-              onDragEnd={() => setDragging(null)}
+              {...drag.source(s.id)}
+              data-drop={i}
             >
               <span className="rail-number readout">{i + 1}</span>
               <button
