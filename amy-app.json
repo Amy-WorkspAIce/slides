@@ -22,5 +22,26 @@
       "key_env": "AMY_API_KEY"
     }
   },
+  "service_accounts": "/api/service-accounts/hub",
+  "scopes": [
+    {
+      "id": "files:read",
+      "label": "Read decks",
+      "description": "Decks, slides, history, exports, live changes",
+      "write": false
+    },
+    {
+      "id": "files:write",
+      "label": "Change decks",
+      "description": "Create, edit, import, delete and restore",
+      "write": true
+    },
+    {
+      "id": "ai:use",
+      "label": "Use writing help",
+      "description": "Make decks, rewrite, notes and splits with AI",
+      "write": true
+    }
+  ],
   "available": true
 }

@@ -39,6 +39,14 @@ kept in the deck's history.
   slide space), `set_deck_theme`, `delete_deck` (asks first). `read_deck` lists each free
   slide's elements with their ids and positions.
 
+## Service accounts (v0.4)
+
+The hub's **service accounts** (bots, agents, scripts) can be given this app with chosen
+**scopes** (files:read, files:write, ai:use; listed in `amy-app.json` and `GET /api/scopes`). The hub sends the
+account's name, a hash of its key and its scopes; the key then works here with only those
+(a refusal names the missing scope). Backups, exports, settings and service accounts stay with
+the main key. `GET /api/service-accounts/me` says what a key may do.
+
 ## Install
 
 From the **hub**: install the AI Platform first, then Slides. The hub connects Slides to the
