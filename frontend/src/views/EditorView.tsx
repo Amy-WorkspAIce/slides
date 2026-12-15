@@ -23,6 +23,7 @@ import { ShareButton } from "../share";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
 import { Revisions } from "./Revisions";
+import { useFeature } from "../suite/theme";
 
 type Props = { api: Api; id: string; onError: (e: unknown) => void; go: (r: Route) => void };
 type Status = "saved" | "unsaved" | "saving" | "error" | "conflict";
@@ -66,7 +67,8 @@ export function EditorView({ api, id, onError, go }: Props) {
   const dragging = drag.dragging === null ? null : deck?.slides.findIndex((x) => x.id === drag.dragging) ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [aiOn, setAiOn] = useState(false);
+  const [aiReady, setAiOn] = useState(false);
+  const aiOn = useFeature("ai") && aiReady; // the hub's admin can turn AI help off (AMY-87)
   // Sharing (AMY-54): a viewer looks but doesn't change; Share shows once people sign in.
   const [accounts, setAccounts] = useState(false);
   const viewOnly = useRef(false);

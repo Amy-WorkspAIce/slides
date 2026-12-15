@@ -43,6 +43,13 @@
       "write": true
     }
   ],
+  "features": [
+    {
+      "id": "ai",
+      "label": "AI help",
+      "description": "Draft decks and rewrite slides with AI (needs the AI Platform)."
+    }
+  ],
   "available": true,
   "identity_env": "AMY_HUB_SECRET",
   "files": "/api/files"

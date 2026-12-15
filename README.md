@@ -39,11 +39,22 @@ kept in the deck's history.
   slide space), `set_deck_theme`, `delete_deck` (asks first). `read_deck` lists each free
   slide's elements with their ids and positions.
 
+## Sharing, phones and customizing (v0.6)
+
+- **Your own decks:** a new deck belongs to whoever made it. **Share** (next to Export)
+  adds people as viewer (look only) or editor (change, trash), or everyone signed in, and can
+  give the deck to someone else. Only the owner shares it or deletes it for good.
+  Decks from before accounts belong to the first admin who signs in and stay shared with
+  everyone as editor. Lists, search, live changes and Home's files only show what you can see.
+  The app's key and hub service accounts still see everything (AMY-54).
+- **Dragging works on phones:** the slide rail reorders with a finger after a short hold (AMY-84).
+- **Admins can turn parts off** in the Admin Dashboard (Apps → Customize): AI help (AMY-87).
+
 ## Signing in and Home (v0.5)
 
 - **Sign in with your account:** Open in the Admin Dashboard (or Home) now signs you in as
   yourself (`#amy-id=`), and the app's key no longer goes to the browser. Everyone signed in
-  sees every decks until sharing arrives.
+  sees what they own or what was shared with them (v0.6).
 - **Files for Home:** `GET/PATCH/DELETE /api/files` lists decks for the Home app, which calls it
   with a 5-minute access token from the hub.
 

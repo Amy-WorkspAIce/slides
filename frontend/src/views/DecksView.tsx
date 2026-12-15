@@ -5,6 +5,7 @@ import { ago, whoDid, type Api, type Deck, type DeckSummary } from "../api";
 import { follow } from "../events";
 import { Icon } from "../icons";
 import { SlideFrame, SlideView } from "../slide";
+import { useFeature } from "../suite/theme";
 
 type Props = { api: Api; onError: (e: unknown) => void; go: (r: Route) => void; trash?: boolean };
 
@@ -14,7 +15,8 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const [aiOn, setAiOn] = useState(false);
+  const [aiReady, setAiOn] = useState(false);
+  const aiOn = useFeature("ai") && aiReady; // the hub's admin can turn AI help off (AMY-87)
   const [drafting, setDrafting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
