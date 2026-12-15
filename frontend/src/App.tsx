@@ -21,11 +21,11 @@ function pathOf(r: Route): string {
   return r.view === "deck" ? `/d/${r.id}` : r.view === "decks" ? "/" : `/${r.view}`;
 }
 
-export function App() {
+export function App({ signInError = "" }: { signInError?: string }) {
   const [key, setKey] = useState(getApiKey);
   const api = useMemo(() => new Api(key), [key]);
   const [route, setRoute] = useState<Route>(() => parse(location.pathname));
-  const [error, setError] = useState("");
+  const [error, setError] = useState(signInError);
   const [version, setVersion] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 

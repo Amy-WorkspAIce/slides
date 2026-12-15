@@ -39,6 +39,14 @@ kept in the deck's history.
   slide space), `set_deck_theme`, `delete_deck` (asks first). `read_deck` lists each free
   slide's elements with their ids and positions.
 
+## Signing in and Home (v0.5)
+
+- **Sign in with your account:** Open in the Admin Dashboard (or Home) now signs you in as
+  yourself (`#amy-id=`), and the app's key no longer goes to the browser. Everyone signed in
+  sees every decks until sharing arrives.
+- **Files for Home:** `GET/PATCH/DELETE /api/files` lists decks for the Home app, which calls it
+  with a 5-minute access token from the hub.
+
 ## Service accounts (v0.4)
 
 The hub's **service accounts** (bots, agents, scripts) can be given this app with chosen

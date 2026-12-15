@@ -8,9 +8,11 @@ from contextlib import asynccontextmanager
 import httpx
 from amy_common.ai import AIClient
 from amy_common.backup import apply_pending_restore, backup_router
+from amy_common.files import files_router
 from amy_common.hub_accounts import HubAccounts
 from amy_common.images import Images
 from amy_common.mcp import McpServer
+from amy_common.people import People
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
@@ -19,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__, backup_export, routes, tools
 from app.config import Settings, get_settings
 from app.db import Database
+from app.file_api import SlidesFiles
 from app.scopes import SCOPES
 from app.security import load_or_create_api_key, require_api_key
 from app.service import Decks, Events
@@ -47,6 +50,8 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.state.hub_accounts = HubAccounts(
         settings.data_dir / "service-accounts.db", "Slides", SCOPES
     )
+    app.state.people = People(settings.data_dir / "accounts.db", settings.hub_secret, "slides",
+                              "Slides", "sls_")  # fmt: skip
     app.state.http = http or httpx.AsyncClient(timeout=30)
     app.state.decks = Decks(Database(settings.data_dir / "slides.db"), Events())
     app.state.images = Images(settings.data_dir / "images")
@@ -65,7 +70,9 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     )
     app.include_router(backup_router(settings.data_dir, "slides", __version__, exporter=exporter))
     app.include_router(routes.public)
+    app.include_router(app.state.people.router())
     app.include_router(routes.router)
+    app.include_router(files_router(SlidesFiles(app.state.decks), require_api_key))
     app.include_router(app.state.hub_accounts.router(require_api_key))
     app.include_router(routes.mcp)
     _mount_frontend(app, settings)
