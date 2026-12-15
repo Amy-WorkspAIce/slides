@@ -19,6 +19,7 @@ import { follow } from "../events";
 import { FreeCanvas, FreeTools, newElement } from "../free";
 import { useDrag } from "../drag";
 import { Icon } from "../icons";
+import { ShareButton } from "../share";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
 import { Revisions } from "./Revisions";
@@ -66,6 +67,9 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [aiOn, setAiOn] = useState(false);
+  // Sharing (AMY-54): a viewer looks but doesn't change; Share shows once people sign in.
+  const [accounts, setAccounts] = useState(false);
+  const viewOnly = useRef(false);
 
   // What the server has: its version, and whether we hold changes it doesn't.
   const version = useRef(0);
@@ -79,6 +83,7 @@ export function EditorView({ api, id, onError, go }: Props) {
   const picker = useRef<HTMLInputElement>(null);
 
   const show = useCallback((d: DeckDoc) => {
+    viewOnly.current = d.role === "viewer";
     setDoc(d);
     setDeck(d.deck);
     setTitle(d.title);
@@ -95,7 +100,10 @@ export function EditorView({ api, id, onError, go }: Props) {
     api.deck(id).then(show).catch(onError);
     api
       .system()
-      .then((info) => setAiOn(info.ai))
+      .then((info) => {
+        setAiOn(info.ai);
+        setAccounts(!!info.accounts);
+      })
       .catch(() => {});
   }, [api, id, show, onError]);
 
@@ -135,6 +143,10 @@ export function EditorView({ api, id, onError, go }: Props) {
   }, [api, id, onError]);
 
   const changed = useCallback(() => {
+    if (viewOnly.current) {
+      setNotice("You can only view this deck, so changes aren't saved. Ask its owner (Share shows who) if you need to change it.");
+      return;
+    }
     dirty.current = true;
     edits.current += 1;
     setStatus((s) => (s === "conflict" ? s : "unsaved"));
@@ -362,6 +374,20 @@ export function EditorView({ api, id, onError, go }: Props) {
               </button>
             ))}
           </div>
+          {doc?.role === "viewer" && <span className="chip-view">View only</span>}
+          {accounts && (
+            <ShareButton
+              api={api}
+              id={id}
+              noun="deck"
+              appName="Slides"
+              onError={onError}
+              onRole={(role) => {
+                viewOnly.current = role === "viewer";
+                setDoc((d) => (d ? { ...d, role: role as DeckDoc["role"] } : d));
+              }}
+            />
+          )}
           <ExportMenu api={api} id={id} onError={onError} beforeExport={save} />
           <button className={`secondary ${panel ? "active" : ""}`} onClick={() => setPanel((p) => !p)} title="Version history">
             <Icon name="history" /> History

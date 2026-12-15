@@ -167,7 +167,7 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
                 <span className="deck-title">{d.title}</span>
                 <span className="muted small">
                   {d.slides} slide{d.slides === 1 ? "" : "s"} ·{" "}
-                  {trash ? `deleted ${ago(d.deleted_at ?? d.updated_at)}` : `${whoDid(d.updated_by)} · ${ago(d.updated_at)}`}
+                  {trash ? `deleted ${ago(d.deleted_at ?? d.updated_at)}` : `${whoDid(d.updated_by)} · ${ago(d.updated_at)}${d.role && d.role !== "owner" ? ` · shared with you${d.role === "viewer" ? " (view only)" : ""}` : ""}`}
                 </span>
               </a>
               <span className="deck-actions">

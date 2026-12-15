@@ -1,17 +1,29 @@
 """The shared files API for Home (ADR-0017). Slides has no folders yet."""
 
 from amy_common.files import FileError, matches
+from amy_common.identity import AccessError, current
 
 
 class SlidesFiles:
     app = "Slides"
 
-    def __init__(self, service):
+    def __init__(self, service, sharing=None):
         self.s = service
+        self.sharing = sharing
 
     @staticmethod
     def by() -> str:
-        return "you"
+        a = current()
+        return "you" if a.service else a.username
+
+    def _need(self, item_id: str, need: str) -> None:
+        if self.sharing is None:
+            return
+        a = current()
+        try:
+            self.sharing.require(item_id, None if a.service else a, need)
+        except AccessError as exc:
+            raise FileError(str(exc), exc.status) from exc
 
     @staticmethod
     def _item(r: dict) -> dict:
@@ -19,7 +31,8 @@ class SlidesFiles:
                 "folder": None, "path": "", "updated_at": r.get("updated_at"),
                 "updated_by": r.get("updated_by"), "open": f"/d/{r['id']}"}  # fmt: skip
 
-    def _get(self, item_id: str) -> dict:
+    def _get(self, item_id: str, need: str = "editor") -> dict:
+        self._need(item_id, need)
         r = self.s.db.get(item_id)
         if r is None:
             raise FileError("No such deck.", 404)
@@ -32,15 +45,17 @@ class SlidesFiles:
             rows = self.s.db.search(q, limit=limit)
             rows = [r for r in rows if matches(q, r.get("title"), r.get("preview"), r.get("text"))]
         else:
-            rows = self.s.db.list_decks(limit=limit)
-        return [self._item(r) for r in rows]
+            rows = self.s.db.list_decks(limit=500)
+        a = current()
+        seen = self.sharing.visible(None if a.service else a) if self.sharing else None
+        return [self._item(r) for r in rows if seen is None or r["id"] in seen][:limit]
 
     def folders(self) -> list[dict]:
         return []
 
     def rename(self, item_id: str, name: str) -> dict:
         self._get(item_id)
-        return self._item(self.s.save(item_id, title=name))
+        return self._item(self.s.save(item_id, title=name, author=self.by()))
 
     def move(self, item_id: str, folder: str | None) -> dict:
         if folder:

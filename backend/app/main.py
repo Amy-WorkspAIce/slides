@@ -13,6 +13,7 @@ from amy_common.hub_accounts import HubAccounts
 from amy_common.images import Images
 from amy_common.mcp import McpServer
 from amy_common.people import People
+from amy_common.sharing import Sharing
 from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
@@ -54,6 +55,9 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
                               "Slides", "sls_")  # fmt: skip
     app.state.http = http or httpx.AsyncClient(timeout=30)
     app.state.decks = Decks(Database(settings.data_dir / "slides.db"), Events())
+    # Owners and sharing (AMY-54): decks from before accounts stay open to everyone.
+    app.state.sharing = Sharing(app.state.people, "deck", "deck", param="deck_id")
+    app.state.sharing.adopt(app.state.decks.db.all_ids())
     app.state.images = Images(settings.data_dir / "images")
     app.state.ai = AIClient(settings.ai_url, settings.ai_key, app.state.http, app="Slides")
     app.state.mcp = McpServer(
@@ -72,7 +76,10 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.include_router(routes.public)
     app.include_router(app.state.people.router())
     app.include_router(routes.router)
-    app.include_router(files_router(SlidesFiles(app.state.decks), require_api_key))
+    app.include_router(app.state.sharing.router(require_api_key))
+    app.include_router(
+        files_router(SlidesFiles(app.state.decks, app.state.sharing), require_api_key)
+    )
     app.include_router(app.state.hub_accounts.router(require_api_key))
     app.include_router(routes.mcp)
     _mount_frontend(app, settings)

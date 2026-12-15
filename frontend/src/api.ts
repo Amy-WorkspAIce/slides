@@ -191,7 +191,7 @@ export type AppSettings = { ai_model: string | null };
 export type Theme = "dark" | "light";
 export type Deck = { theme: Theme; slides: Slide[] };
 
-export type SystemInfo = { version: string; ai: boolean; trash_days: number };
+export type SystemInfo = { version: string; ai: boolean; trash_days: number; accounts?: boolean; me?: string | null };
 
 export type DeckSummary = {
   id: string;
@@ -204,6 +204,7 @@ export type DeckSummary = {
   updated_by: string;
   deleted_at: number | null;
   cover: { theme: Theme; slide: Slide | null } | null;
+  role?: "owner" | "editor" | "viewer"; // yours, when you're signed in (AMY-54)
 };
 
 export type DeckDoc = Omit<DeckSummary, "preview" | "cover"> & { deck: Deck };

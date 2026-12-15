@@ -6,7 +6,9 @@ import re
 from typing import Literal
 
 from amy_common.ai import AIClient, AIError
+from amy_common.identity import AccessError
 from amy_common.images import TYPES, ImageError, Images
+from amy_common.sharing import actor_of
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
@@ -19,8 +21,21 @@ from app.security import require_api_key
 from app.service import ALL, Decks
 
 public = APIRouter()
-router = APIRouter(prefix="/api", dependencies=[Depends(require_api_key)])
-mcp = APIRouter(dependencies=[Depends(require_api_key)])
+
+
+def _sharing_guard(request: Request) -> None:
+    """Decks in the path: viewer to read, editor to change (amy_common.sharing)."""
+    request.app.state.sharing.guard()(request)
+
+
+def _no_people(request: Request) -> None:
+    """Amy's tools act as the service, so people signed in don't get them."""
+    if actor_of(request) is not None:
+        raise HTTPException(403, "The MCP endpoint is for Amy and service accounts.")
+
+
+router = APIRouter(prefix="/api", dependencies=[Depends(require_api_key), Depends(_sharing_guard)])
+mcp = APIRouter(dependencies=[Depends(require_api_key), Depends(_no_people)])
 
 MAX_UPLOAD = 20_000_000
 
@@ -33,6 +48,19 @@ def _images(request: Request) -> Images:
     return request.app.state.images
 
 
+def _by(request: Request) -> str:
+    """Who a change is credited to: the person signed in, or "you" for the app's key."""
+    a = actor_of(request)
+    return a.username if a else "you"
+
+
+def _need(request: Request, deck_id: str, need: str) -> str:
+    try:
+        return request.app.state.sharing.require(deck_id, actor_of(request), need)
+    except AccessError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
 @public.get("/health")
 async def health() -> dict:
     return {"status": "ok", "version": __version__}
@@ -41,7 +69,9 @@ async def health() -> dict:
 @router.get("/system")
 async def system(request: Request) -> dict:
     s = request.app.state.settings
-    return {"version": __version__, "ai": bool(s.ai_url and s.ai_key), "trash_days": s.trash_days}
+    me = actor_of(request)
+    return {"version": __version__, "ai": bool(s.ai_url and s.ai_key), "trash_days": s.trash_days,
+            "accounts": bool(s.hub_secret), "me": me.username if me else None}  # fmt: skip
 
 
 # ---- decks ----
@@ -71,6 +101,9 @@ async def list_decks(
         ]
     else:
         found = db.list_decks(trash=trash)
+    seen = request.app.state.sharing.visible(actor_of(request))
+    if seen is not None:
+        found = [d | {"role": seen[d["id"]]} for d in found if d["id"] in seen]
     covers = db.first_slides([d["id"] for d in found])
     return [d | {"cover": covers.get(d["id"])} for d in found]
 
@@ -78,9 +111,11 @@ async def list_decks(
 @router.post("/decks", status_code=201)
 async def create_deck(request: Request, body: NewDeck) -> dict:
     try:
-        return _decks(request).create(body.title, body.deck)
+        row = _decks(request).create(body.title, body.deck, author=_by(request))
     except DeckError as exc:
         raise HTTPException(400, str(exc)) from exc
+    request.app.state.sharing.claim(row["id"], actor_of(request))
+    return row
 
 
 def _get(request: Request, deck_id: str) -> dict:
@@ -92,14 +127,18 @@ def _get(request: Request, deck_id: str) -> dict:
 
 @router.get("/decks/{deck_id}")
 async def get_deck(request: Request, deck_id: str) -> dict:
-    return _get(request, deck_id)
+    return {**_get(request, deck_id), "role": _need(request, deck_id, "viewer")}
 
 
 @router.put("/decks/{deck_id}")
 async def save_deck(request: Request, deck_id: str, body: DeckPatch) -> dict:
     try:
         row = _decks(request).save(
-            deck_id, title=body.title, deck=body.deck, base_version=body.base_version
+            deck_id,
+            title=body.title,
+            deck=body.deck,
+            base_version=body.base_version,
+            author=_by(request),
         )
     except KeyError:
         raise HTTPException(404, "No such deck") from None
@@ -116,9 +155,13 @@ async def save_deck(request: Request, deck_id: str, body: DeckPatch) -> dict:
 @router.delete("/decks/{deck_id}", status_code=204)
 async def delete_deck(request: Request, deck_id: str, forever: bool = False) -> Response:
     decks = _decks(request)
+    if forever:
+        _need(request, deck_id, "owner")  # only the owner empties it from the trash
     done = decks.db.purge(deck_id) if forever else decks.trash(deck_id)
     if not done:
         raise HTTPException(404, "No such deck" + (" in the trash" if forever else ""))
+    if forever:
+        request.app.state.sharing.forget(deck_id)
     return Response(status_code=204)
 
 
@@ -153,7 +196,10 @@ async def import_deck(request: Request, file: UploadFile = File(...)) -> dict:  
         title, deck = importer.import_pptx(file.filename or "Imported", data, _images(request))
     except importer.ImportError_ as exc:
         raise HTTPException(400, str(exc)) from exc
-    return _decks(request).create(title, deck, author="import", note=f"Imported {file.filename}")
+    by = _by(request) if actor_of(request) else "import"
+    row = _decks(request).create(title, deck, author=by, note=f"Imported {file.filename}")
+    request.app.state.sharing.claim(row["id"], actor_of(request))
+    return row
 
 
 # ---- revisions ----
@@ -328,6 +374,10 @@ async def events(request: Request, deck: str | None = None) -> StreamingResponse
     "by"} for one deck, or for all of them."""
     hub = _decks(request).events
     channel = deck or ALL
+    if deck:
+        _need(request, deck, "viewer")
+    sharing = request.app.state.sharing
+    actor = actor_of(request)
 
     async def stream():
         q = hub.subscribe(channel)
@@ -339,6 +389,8 @@ async def events(request: Request, deck: str | None = None) -> StreamingResponse
                 except TimeoutError:
                     yield ": ping\n\n"
                     continue
+                if channel == ALL and actor and not sharing.role(event.get("deck", ""), actor):
+                    continue  # someone else's deck
                 yield f"data: {json.dumps(event)}\n\n"
         finally:
             hub.unsubscribe(channel, q)
