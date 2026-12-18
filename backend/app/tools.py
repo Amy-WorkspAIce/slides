@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import httpx
 from amy_common import charts
+from amy_common.identity import AccessError, current
 from amy_common.images import MAX_BYTES, ImageError, Images
 from amy_common.mcp import McpTool, ToolFailed
 
@@ -96,16 +97,39 @@ def _who(by: str) -> str:
     return "Amy" if by == "amy" else "the user" if by == "you" else by
 
 
-def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -> list[McpTool]:
-    def get(args: dict) -> dict:
+def tools(
+    decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient], sharing=None
+) -> list[McpTool]:
+    def me():
+        """The person Amy is working for, or None for the app's key (sees everything)."""
+        a = current()
+        return None if a.service or a.bot else a
+
+    def seen(rows: list[dict]) -> list[dict]:
+        ids = sharing.visible(me()) if sharing is not None else None
+        return rows if ids is None else [r for r in rows if r["id"] in ids]
+
+    def allowed(item_id: str, need: str) -> None:
+        if sharing is None:
+            return
+        try:
+            sharing.require(item_id, me(), need)
+        except AccessError as exc:
+            raise ToolFailed(str(exc)) from exc
+
+    def get(args: dict, need: str = "editor") -> dict:
         ref = str(args.get("deck") or "")
         row = decks.find(ref)
+        if row is not None and sharing is not None and sharing.role(row["id"], me()) is None:
+            row = None
         if row is None:
-            recent = ", ".join(f'"{d["title"]}"' for d in decks.db.list_decks(limit=8))
+            mine = seen(decks.db.list_decks(limit=50))[:8]
+            recent = ", ".join(f'"{d["title"]}"' for d in mine)
             raise ToolFailed(
                 f'No deck "{ref}". Use list_decks to find it'
                 + (f" (recent: {recent})." if recent else "; there are no decks yet.")
             )
+        allowed(row["id"], need)
         return row
 
     def slide_index(row: dict, args: dict, key: str = "slide_number") -> int:
@@ -158,7 +182,8 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
 
     async def list_decks(args: dict) -> str:
         query = str(args.get("query") or "").strip()
-        found = decks.db.search(query, limit=25) if query else decks.db.list_decks(limit=25)
+        found = decks.db.search(query, limit=200) if query else decks.db.list_decks(limit=500)
+        found = seen(found)[:25]
         if not found:
             return "No decks match." if query else "There are no decks yet."
         return "\n".join(
@@ -168,7 +193,7 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
         )
 
     async def read_deck(args: dict) -> str:
-        row = get(args)
+        row = get(args, "viewer")
         head = (
             f"Title: {row['title']}\nId: {row['id']} · version {row['version']} · updated "
             f"{_ago(row['updated_at'])} by {_who(row['updated_by'])}\n"
@@ -185,6 +210,8 @@ def tools(decks: Decks, images: Images, http: Callable[[], httpx.AsyncClient]) -
             slides = [model.clean_slide({"layout": "title", "title": title})]
         theme = args.get("theme") if args.get("theme") in model.THEMES else "dark"
         row = decks.create(title, {"theme": theme, "slides": slides}, "amy", "Created")
+        if sharing is not None:
+            sharing.claim(row["id"], me())
         return f'Created "{row["title"]}" (id {row["id"]}) with {len(slides)} slide(s).'
 
     async def add_slide(args: dict) -> str:

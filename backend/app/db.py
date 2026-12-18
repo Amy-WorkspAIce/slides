@@ -17,8 +17,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS decks (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
-    content TEXT NOT NULL DEFAULT '{}',  -- the deck as JSON
-    text TEXT NOT NULL DEFAULT '',  -- plain text, for search and previews
+    content TEXT NOT NULL DEFAULT '{}',
+    text TEXT NOT NULL DEFAULT '',
     slides INTEGER NOT NULL DEFAULT 0,
     version INTEGER NOT NULL DEFAULT 1,
     created_at REAL NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS revisions (
     version INTEGER NOT NULL,
     title TEXT NOT NULL,
     content TEXT NOT NULL,
-    author TEXT NOT NULL,  -- you, amy, restore
+    author TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL

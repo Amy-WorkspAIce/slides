@@ -62,7 +62,7 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
         "Slides",
         __version__,
         tools.INSTRUCTIONS,
-        tools.tools(app.state.decks, app.state.images, lambda: app.state.http),
+        tools.tools(app.state.decks, app.state.images, lambda: app.state.http, app.state.sharing),
         scopes=SCOPES,
     )
 

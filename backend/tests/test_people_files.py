@@ -58,7 +58,6 @@ def test_sign_in_and_files(hub):
     assert hub.get("/api/files", headers=AUTH).json()["items"] == []
     assert hub.delete(f"/api/decks/{item_id}?forever=1", headers=kim).status_code == 403
     assert hub.delete(f"/api/decks/{item_id}?forever=1", headers=sam).status_code == 204
-    assert hub.post("/mcp", headers=sam, json={}).status_code == 403
     assert hub.get("/api/files", headers={"Authorization": "Bearer nonsense"}).status_code == 401
 
 
@@ -69,3 +68,37 @@ def test_without_a_hub_secret_only_the_key(client):
 
 def hub_sign_in_fails(client, t) -> bool:
     return client.post("/api/auth/hub", json={"token": t}).status_code >= 400
+
+
+def test_amy_works_as_the_person(hub):
+    from tests.conftest import Mcp
+
+    now = int(time.time())
+
+    def access(name):
+        claims = {"kind": "access", "name": name, "role": "member", "aud": "slides",
+                  "iat": now, "exp": now + 300}  # fmt: skip
+        return {"Authorization": f"Bearer {sign_token(SECRET, claims)}"}
+
+    sam, kim = access("sam"), access("kim")
+
+    def call(who, tool, **arguments):
+        m = Mcp(hub)
+        resp = m.rpc("tools/call", {"name": tool, "arguments": arguments}, headers=who)
+        assert resp.status_code == 200, resp.text
+        result = resp.json()["result"]
+        return result["content"][0]["text"], result["isError"]
+
+    text, err = call(sam, "create_deck", title="Sam plan")
+    assert not err
+    item_id = text.split("(id ")[1].split(")")[0]
+    assert "Sam plan" in call(sam, "list_decks")[0]
+    assert "Sam plan" not in call(kim, "list_decks")[0]
+    text, err = call(kim, "read_deck", deck=item_id)
+    assert err and "No deck" in text
+    hub.put(f"/api/shares/{item_id}", headers=sam, json={"username": "kim", "role": "viewer"})
+    assert "Sam plan" in call(kim, "list_decks")[0]
+    assert not call(kim, "read_deck", deck=item_id)[1]
+    text, err = call(kim, "delete_deck", deck=item_id)
+    assert err and "only view" in text
+    assert "Sam plan" in call({}, "list_decks")[0]

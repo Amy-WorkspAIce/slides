@@ -62,6 +62,12 @@ class SlidesFiles:
             raise FileError("Slides has no folders yet.")
         return self._item(self._get(item_id))
 
+    def text(self, item_id: str) -> dict:
+        r = self._get(item_id, "viewer")
+        with self.s.db.connect() as db:
+            row = db.execute("SELECT text FROM decks WHERE id = ?", (item_id,)).fetchone()
+        return self._item(r) | {"text": row["text"] if row else ""}
+
     def delete(self, item_id: str) -> None:
         self._get(item_id)
         self.s.trash(item_id)
