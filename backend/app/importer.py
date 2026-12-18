@@ -70,14 +70,14 @@ def _store(shape, images: Images) -> str | None:
     try:
         return images.save(shape.image.blob)
     except (ImageError, ValueError, AttributeError):
-        return None  # a WMF/EMF or broken picture: skip it
+        return None
 
 
 def import_pptx(name: str, data: bytes, images: Images) -> tuple[str, dict]:
     """(title, deck) from a .pptx file. Raises ImportError_ for what can't be read."""
     try:
         prs = Presentation(io.BytesIO(data))
-    except Exception as exc:  # noqa: BLE001 - any parse failure means "not a PowerPoint file"
+    except Exception as exc:  # noqa: BLE001
         raise ImportError_("That doesn't look like a PowerPoint file (.pptx).") from exc
     sw = Emu(prs.slide_width or 12192000).inches * 96
     sh = Emu(prs.slide_height or 6858000).inches * 96
@@ -116,7 +116,7 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
         ):
             pictures.append(shape)
         elif shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE:
-            others.append(shape)  # a drawn shape, even with text in it
+            others.append(shape)
         elif shape.has_text_frame and shape.text_frame.text.strip():
             bodies.append(shape)
     title = title_shape.text_frame.text.strip() if title_shape else ""
@@ -136,7 +136,7 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
         if not bodies and title:
             return {**base, "layout": "title", "title": title}
         if len(bodies) == 1:
-            bullets = _placeholder_type(bodies[0]) is not None  # a body placeholder: bullets
+            bullets = _placeholder_type(bodies[0]) is not None
             return {**base, "layout": "bullets", "title": title, "body": _body(bodies[0], bullets)}
     if len(pictures) == 1 and not others and len(bodies) <= 1:
         src_path = _store(pictures[0], images)
@@ -145,7 +145,6 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
             return {**base, "layout": "image", "title": title, "image": src_path,
                     **({"caption": caption} if caption else {})}  # fmt: skip
 
-    # Anything else keeps its shapes where they were.
     els = []
 
     def geo(shape) -> dict:

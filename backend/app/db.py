@@ -42,9 +42,7 @@ CREATE INDEX IF NOT EXISTS revisions_by_deck ON revisions(deck_id, created_at);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
-# The editor's saves update the latest revision while the same author keeps going.
 COALESCE_SECONDS = 10 * 60
-# Revisions kept per deck (the oldest go first).
 MAX_REVISIONS = 200
 
 SUMMARY = (
@@ -91,8 +89,6 @@ class Database:
                 yield conn
         finally:
             conn.close()
-
-    # ---- decks ----
 
     def all_ids(self) -> list[str]:
         with self.connect() as db:
@@ -292,8 +288,6 @@ class Database:
                     found |= names_in(content)
         return found
 
-    # ---- settings ----
-
     def setting(self, key: str, default: str = "") -> str:
         with self.connect() as db:
             row = db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
@@ -306,8 +300,6 @@ class Database:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (key, value),
             )
-
-    # ---- revisions ----
 
     def revisions(self, deck_id: str) -> list[dict]:
         with self.connect() as db:

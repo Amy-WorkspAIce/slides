@@ -1,4 +1,3 @@
-// Client for the Slides API.
 
 const PREFIX = "amy.slides.";
 
@@ -204,7 +203,7 @@ export type DeckSummary = {
   updated_by: string;
   deleted_at: number | null;
   cover: { theme: Theme; slide: Slide | null } | null;
-  role?: "owner" | "editor" | "viewer"; // yours, when you're signed in (AMY-54)
+  role?: "owner" | "editor" | "viewer";
 };
 
 export type DeckDoc = Omit<DeckSummary, "preview" | "cover"> & { deck: Deck };

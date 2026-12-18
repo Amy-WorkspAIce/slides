@@ -18,7 +18,6 @@ export function Present({ deck, start, onClose }: { deck: Deck; start: number; o
     const el = root.current;
     el?.focus();
     el?.requestFullscreen?.().catch(() => {});
-    // Leaving full screen (Esc in most browsers) ends the presentation.
     const onFs = () => {
       if (!document.fullscreenElement) onClose(atRef.current);
     };
@@ -29,7 +28,6 @@ export function Present({ deck, start, onClose }: { deck: Deck; start: number; o
     };
   }, [onClose]);
 
-  // The controls show for a moment after the mouse moves.
   useEffect(() => {
     if (!hint) return;
     const t = setTimeout(() => setHint(false), 2500);

@@ -6,7 +6,7 @@ from collections import defaultdict
 from app import deck as decks_model
 from app.db import Database
 
-ALL = "*"  # the channel for "some deck was created, changed or deleted"
+ALL = "*"
 
 
 class Events:
@@ -18,7 +18,7 @@ class Events:
     def publish(self, deck_id: str, event: dict) -> None:
         for channel in (deck_id, ALL):
             for q in list(self.queues.get(channel, ())):
-                if not q.full():  # a stalled listener misses events rather than stall us
+                if not q.full():
                     q.put_nowait({"deck": deck_id, **event})
 
     def subscribe(self, channel: str) -> asyncio.Queue:

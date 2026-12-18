@@ -54,7 +54,6 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [deleted, setDeleted] = useState(false);
   const [panel, setPanel] = useState(false);
   const [presenting, setPresenting] = useState<number | null>(null);
-  // Reorder slides by dragging them in the rail; works on phones (long-press) too.
   const drag = useDrag<string>({
     onMove: (id, target) => {
       if (!target) return;
@@ -68,12 +67,10 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [aiReady, setAiOn] = useState(false);
-  const aiOn = useFeature("ai") && aiReady; // the hub's admin can turn AI help off (AMY-87)
-  // Sharing (AMY-54): a viewer looks but doesn't change; Share shows once people sign in.
+  const aiOn = useFeature("ai") && aiReady;
   const [accounts, setAccounts] = useState(false);
   const viewOnly = useRef(false);
 
-  // What the server has: its version, and whether we hold changes it doesn't.
   const version = useRef(0);
   const dirty = useRef(false);
   const edits = useRef(0);
@@ -156,7 +153,6 @@ export function EditorView({ api, id, onError, go }: Props) {
     timer.current = setTimeout(() => void save(), 800);
   }, [save]);
 
-  // Save what's pending when leaving; warn before closing the tab with unsaved changes.
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
       if (dirty.current) e.preventDefault();
@@ -168,14 +164,13 @@ export function EditorView({ api, id, onError, go }: Props) {
     };
   }, [save]);
 
-  // Live: Amy or another tab changed this deck.
   useEffect(
     () =>
       follow(api, id, (ev) => {
         if (ev.type === "deleted") setDeleted(true);
         if (ev.type === "created") setDeleted(false);
         if (ev.type !== "changed" || (ev.version ?? 0) <= version.current) return;
-        if (dirty.current) return; // the next save reports the conflict
+        if (dirty.current) return;
         api
           .deck(id)
           .then((next) => {
@@ -296,7 +291,6 @@ export function EditorView({ api, id, onError, go }: Props) {
       const { src } = await api.uploadImage(files[0]);
       const s = deckRef.current!.slides[at];
       if (s.layout === "free") {
-        // Placed in the middle at its own proportions, up to 640 x 480.
         let w = 640;
         let h = 480;
         try {
@@ -332,7 +326,6 @@ export function EditorView({ api, id, onError, go }: Props) {
     setCurrent(at);
   }, []);
 
-  // Paste an image onto the selected slide (when not typing in a field).
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -580,7 +573,6 @@ export function EditorView({ api, id, onError, go }: Props) {
         )}
       </div>
 
-      {/* What printing (or saving as PDF) gives: every slide, one per page. */}
       <div className="print-deck" aria-hidden>
         {deck.slides.map((s) => (
           <div key={s.id} className="print-page">

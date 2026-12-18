@@ -101,7 +101,6 @@ export function FreeCanvas({
         y = o.y + o.h - h;
       }
       if (e.shiftKey && o.w && o.h) {
-        // Keep the shape's proportions.
         const ratio = o.w / o.h;
         if (m === "n" || m === "s") w = h * ratio;
         else h = w / ratio;

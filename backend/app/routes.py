@@ -74,9 +74,6 @@ async def system(request: Request) -> dict:
             "accounts": bool(s.hub_secret), "me": me.username if me else None}  # fmt: skip
 
 
-# ---- decks ----
-
-
 class NewDeck(BaseModel):
     title: str = Field(default="Untitled", max_length=300)
     deck: dict | None = None
@@ -85,7 +82,6 @@ class NewDeck(BaseModel):
 class DeckPatch(BaseModel):
     title: str | None = Field(default=None, max_length=300)
     deck: dict | None = None
-    # The version the editor started from; a newer one on the server is a conflict (409).
     base_version: int | None = None
 
 
@@ -156,7 +152,7 @@ async def save_deck(request: Request, deck_id: str, body: DeckPatch) -> dict:
 async def delete_deck(request: Request, deck_id: str, forever: bool = False) -> Response:
     decks = _decks(request)
     if forever:
-        _need(request, deck_id, "owner")  # only the owner empties it from the trash
+        _need(request, deck_id, "owner")
     done = decks.db.purge(deck_id) if forever else decks.trash(deck_id)
     if not done:
         raise HTTPException(404, "No such deck" + (" in the trash" if forever else ""))
@@ -202,9 +198,6 @@ async def import_deck(request: Request, file: UploadFile = File(...)) -> dict:  
     return row
 
 
-# ---- revisions ----
-
-
 @router.get("/decks/{deck_id}/revisions")
 async def list_revisions(request: Request, deck_id: str) -> list[dict]:
     _get(request, deck_id)
@@ -229,9 +222,6 @@ async def restore_revision(request: Request, deck_id: str, rev_id: str) -> dict:
         deck_id, title=rev["title"], deck=rev["deck"], author="you",
         note=f"Restored version {rev['version']}", new_revision=True,
     )  # fmt: skip
-
-
-# ---- AI in the editor ----
 
 
 def _ai(request: Request) -> AIClient:
@@ -319,8 +309,6 @@ async def ai_split(request: Request, body: SlideBody) -> dict:
     return {"slides": await _run_ai(request, lambda ai, name: assist.split(ai, name, body.slide))}
 
 
-# ---- export ----
-
 PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 
 
@@ -334,9 +322,6 @@ async def export_deck(request: Request, deck_id: str, format: Literal["pptx"] = 
         media_type=PPTX,
         headers={"Content-Disposition": f'attachment; filename="{name}.pptx"'},
     )
-
-
-# ---- images ----
 
 
 @router.post("/images", status_code=201)
@@ -365,9 +350,6 @@ async def image(request: Request, name: str) -> FileResponse:
     )
 
 
-# ---- live changes ----
-
-
 @router.get("/events")
 async def events(request: Request, deck: str | None = None) -> StreamingResponse:
     """Server-sent events: {"type": "created" | "changed" | "deleted", "deck", "version",
@@ -390,7 +372,7 @@ async def events(request: Request, deck: str | None = None) -> StreamingResponse
                     yield ": ping\n\n"
                     continue
                 if channel == ALL and actor and not sharing.role(event.get("deck", ""), actor):
-                    continue  # someone else's deck
+                    continue
                 yield f"data: {json.dumps(event)}\n\n"
         finally:
             hub.unsubscribe(channel, q)
@@ -402,9 +384,6 @@ async def events(request: Request, deck: str | None = None) -> StreamingResponse
     )
 
 
-# ---- MCP ----
-
-
 @mcp.post("/mcp")
 async def mcp_post(request: Request) -> Response:
     return await request.app.state.mcp.handle(request)
@@ -412,5 +391,4 @@ async def mcp_post(request: Request) -> Response:
 
 @public.get("/mcp")
 async def mcp_get() -> Response:
-    # No server-initiated stream: every answer comes back on its POST.
     return Response(status_code=405, headers={"Allow": "POST"})

@@ -64,12 +64,10 @@ def test_save_conflict_and_revisions(client):
     saved = client.put(f"/api/decks/{d['id']}", headers=AUTH,
                        json={"deck": deck, "base_version": 1}).json()  # fmt: skip
     assert saved["version"] == 2
-    # A stale editor gets the current deck back.
     stale = client.put(f"/api/decks/{d['id']}", headers=AUTH,
                        json={"title": "x", "base_version": 1})  # fmt: skip
     assert stale.status_code == 409
     assert stale.json()["current"]["deck"]["slides"][0]["title"] == "Q3 review!"
-    # Saves by the same person within minutes share a revision.
     revs = client.get(f"/api/decks/{d['id']}/revisions", headers=AUTH).json()
     assert len(revs) == 1 and revs[0]["version"] == 2
     first = revs[0]["id"]
@@ -77,7 +75,6 @@ def test_save_conflict_and_revisions(client):
     rev = client.get(f"/api/decks/{d['id']}/revisions/{first}", headers=AUTH).json()
     assert rev["deck"]["slides"][0]["title"] == "Q3 review!"
     restored = client.post(f"/api/decks/{d['id']}/revisions/{first}/restore", headers=AUTH).json()
-    # (the rename came within minutes, so it joined that same revision)
     assert restored["title"] == "Renamed" and restored["version"] == 4
     assert len(client.get(f"/api/decks/{d['id']}/revisions", headers=AUTH).json()) == 2
 
@@ -104,7 +101,6 @@ def test_what_gets_stored_is_clean(client):
     d = make(client, deck=evil)["deck"]
     assert d["theme"] == "dark"
     a, b = d["slides"]
-    # Text stays text (the browser shows it as text); unknown layouts and fields go.
     assert a["layout"] == "bullets" and a["title"] == "<script>alert(1)</script>"
     assert "onclick" not in a and "image" not in a and a["id"] != "../../x"
     assert b["image"].endswith(".png") and len(b["title"]) == 300
@@ -169,7 +165,7 @@ def test_pptx_export(client):
     assert prs.slides[1].notes_slide.notes_text_frame.text == "Mention the launch."
     pictures = [sh for sh in prs.slides[5].shapes if sh.shape_type == 13]
     assert len(pictures) == 1
-    assert "[image]" in text[6]  # a missing image leaves a placeholder, not a failure
+    assert "[image]" in text[6]
 
 
 def test_markdown_helpers():

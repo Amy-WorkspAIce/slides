@@ -17,7 +17,7 @@ from pptx.util import Emu, Pt
 from app import deck as model
 
 W, H = model.W, model.H
-EMU_PER_PX = 9525  # 914400 EMU per inch / 96 px per inch
+EMU_PER_PX = 9525
 
 THEMES = {
     "dark": {
@@ -166,7 +166,7 @@ def _body(slide, box, text: str, c: dict) -> None:
 def _picture(slide, box, src: str, images: Images | None, c: dict) -> None:
     found = images.read_src(src) if images and src else None
     x, y, w, h, _ = box
-    if found is None or found[1] == "image/webp":  # PowerPoint can't place WebP
+    if found is None or found[1] == "image/webp":
         if src:
             _text(
                 slide, (x, y + h / 2 - 20, w, 40, 20), "[image]", c["muted"], align=PP_ALIGN.CENTER

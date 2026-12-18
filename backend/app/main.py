@@ -43,7 +43,6 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
             await sweeper
         await app.state.http.aclose()
 
-    # A restore staged by POST /api/backup/restore is swapped in before the data opens.
     apply_pending_restore(settings.data_dir)
     app = FastAPI(title="Slides", version=__version__, lifespan=lifespan)
     app.state.settings = settings
@@ -55,7 +54,6 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
                               "Slides", "sls_")  # fmt: skip
     app.state.http = http or httpx.AsyncClient(timeout=30)
     app.state.decks = Decks(Database(settings.data_dir / "slides.db"), Events())
-    # Owners and sharing (AMY-54): decks from before accounts stay open to everyone.
     app.state.sharing = Sharing(app.state.people, "deck", "deck", param="deck_id")
     app.state.sharing.adopt(app.state.decks.db.all_ids())
     app.state.images = Images(settings.data_dir / "images")
@@ -95,7 +93,7 @@ async def _empty_trash_daily(app: FastAPI) -> None:
             unused = app.state.images.prune(app.state.decks.db.image_names())
             if unused:
                 log.info("Deleted %d image(s) no deck uses", unused)
-        except Exception:  # noqa: BLE001 - never stop the loop
+        except Exception:  # noqa: BLE001
             log.exception("Emptying the trash failed")
         await asyncio.sleep(86400)
 

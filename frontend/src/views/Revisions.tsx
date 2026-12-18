@@ -6,7 +6,7 @@ import { SlideFrame, SlideView } from "../slide";
 type Props = {
   api: Api;
   id: string;
-  version: number; // refreshes the list when the deck changes
+  version: number;
   onRestored: (deck: DeckDoc) => void;
   onClose: () => void;
   onError: (e: unknown) => void;

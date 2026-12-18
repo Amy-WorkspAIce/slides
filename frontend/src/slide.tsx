@@ -6,7 +6,6 @@ import type { Slide, SlideElement, TextField, Theme } from "./api";
 export const SLIDE_W = 1280;
 export const SLIDE_H = 720;
 
-// ---- the little Markdown slide bodies use (mirrors app/deck.py) ----
 
 type Line = { kind: "bullet" | "number" | "text"; level: number; text: string };
 
@@ -72,7 +71,6 @@ export function Body({ text, shrink = true }: { text: string; shrink?: boolean }
   );
 }
 
-// ---- scaling ----
 
 /** Fits a 1280 x 720 slide into its container: by width (thumbnails, the editor) or inside
  * the container's box (presenting). */
@@ -102,7 +100,6 @@ export function SlideFrame({ fit = "width", children }: { fit?: "width" | "conta
   );
 }
 
-// ---- one slide ----
 
 type Edit = {
   onChange: (field: TextField, value: string) => void;
@@ -215,7 +212,6 @@ function Field({ name, cls, rich, value, edit }: { name: TextField; cls: string;
   );
 }
 
-// ---- free-layout elements (mirrors app/export.py _element) ----
 
 const VALIGN = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 

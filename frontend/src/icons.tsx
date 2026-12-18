@@ -33,7 +33,6 @@ const PATHS = {
   user: "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0",
   up: "M12 19V5M5 12l7-7 7 7",
   down: "M12 5v14M5 12l7 7 7-7",
-  // Documents
   doc: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",
   history: "M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4M12 8v4l3 2",
   search: "M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.5 15.5L21 21",
@@ -52,7 +51,6 @@ const PATHS = {
   alignRight: "M4 6h16M10 10h10M4 14h16M10 18h10",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   highlight: "M9 11l-5 5v4h4l5-5M9 11l6-6 4 4-6 6zM14 20h7",
-  // The Orbit, simplified: Amy's presence (memory notices).
   orbit: "M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM2.5 14.6c-.6-2.2 3.3-5 8.7-6.3s10.3-.6 10.9 1.6-3.3 5-8.7 6.3-10.3.6-10.9-1.6z",
   slides: "M3 4h18v12H3zM12 16v4M8 20h8",
   copy: "M8 8h12v12H8zM4 16V4h12",

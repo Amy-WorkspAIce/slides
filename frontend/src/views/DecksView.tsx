@@ -16,7 +16,7 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [aiReady, setAiOn] = useState(false);
-  const aiOn = useFeature("ai") && aiReady; // the hub's admin can turn AI help off (AMY-87)
+  const aiOn = useFeature("ai") && aiReady;
   const [drafting, setDrafting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -61,7 +61,6 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
     return () => clearTimeout(t);
   }, [load, query]);
 
-  // Amy (or another tab) created, changed or deleted something: refresh the list.
   useEffect(() => follow(api, null, () => load()), [api, load]);
 
   async function create() {

@@ -56,12 +56,10 @@ def test_create_read_list(client, mcp):
     assert not err
     assert "Theme: light · 2 slides" in text
     assert "## Slide 2 (bullets)" in text and "- Shipped Docs" in text and "Notes: Smile." in text
-    # Amy is told about mistakes in a way she can fix.
     text, err = mcp.call("create_deck", title="Bad", slides=[{"layout": "marquee"}])
     assert err and "Use one of: title, section" in text
     text, err = mcp.call("read_deck", deck="Nope")
     assert err and 'No deck "Nope"' in text and '"Q3"' in text
-    # A deck made with no slides gets a title slide.
     mcp.call("create_deck", title="Empty one")
     assert deck_of(client, "Empty one")["deck"]["slides"][0]["title"] == "Empty one"
 
@@ -83,7 +81,6 @@ def test_slide_edits(client, mcp):
     text, err = mcp.call("update_slide", deck="Q3", slide_number=3, layout="two_column",
                          left="- a", right="- b")  # fmt: skip
     assert not err and deck_of(client, "Q3")["deck"]["slides"][2]["layout"] == "two_column"
-    # Hidden fields are kept and Amy is told.
     text, _ = mcp.call("read_deck", deck="Q3")
     assert "Kept but not shown in this layout: body" in text
 
@@ -105,7 +102,6 @@ def test_slide_edits(client, mcp):
     text, err = mcp.call("delete_slide", deck="One", slide_number=1)
     assert err and "only slide" in text
 
-    # Every change is a revision by Amy.
     d = deck_of(client, "Q3")
     revs = client.get(f"/api/decks/{d['id']}/revisions", headers=AUTH).json()
     assert len(revs) == 7 and {r["author"] for r in revs} == {"amy"}
@@ -114,10 +110,9 @@ def test_slide_edits(client, mcp):
 def test_amy_and_the_user_at_once(client, mcp):
     mcp.call("create_deck", title="Q3", slides=SLIDES)
     d = deck_of(client, "Q3")
-    # The user saves from an editor opened at the same version Amy read.
     client.put(f"/api/decks/{d['id']}", headers=AUTH, json={"title": "Q3", "base_version": 1})
     text, err = mcp.call("set_deck_theme", deck="Q3", theme="light", title="Q3 final")
-    assert not err and "Theme is light" in text  # Amy reads fresh before each change
+    assert not err and "Theme is light" in text
     d = deck_of(client, "Q3 final")
     assert d["deck"]["theme"] == "light"
     text, err = mcp.call("set_deck_theme", deck="Q3 final", theme="neon")
@@ -150,7 +145,6 @@ def test_chart_and_image_slides(client, mcp):
     ]:
         text, err = mcp.call("add_image_slide", deck="Q3", **args)
         assert err and advice in text, (args, text)
-    # An image src must be one of ours.
     text, err = mcp.call("add_slide", deck="Q3",
                          slide={"layout": "image", "image": "https://x.example/a.png"})  # fmt: skip
     assert err and "stored in Slides" in text

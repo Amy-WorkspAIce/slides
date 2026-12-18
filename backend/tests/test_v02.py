@@ -30,9 +30,6 @@ def upload(client) -> str:
     return r.json()["src"]
 
 
-# ---- the element model ----
-
-
 def test_elements_are_cleaned():
     src = "/images/" + "a" * 32 + ".png"
     slide = model.clean_slide({
@@ -49,7 +46,7 @@ def test_elements_are_cleaned():
     })  # fmt: skip
     assert "title" not in slide and slide["notes"] == "kept"
     kinds = [e["kind"] for e in slide["elements"]]
-    assert kinds == ["shape", "image", "text"]  # bad ones dropped, sorted by z
+    assert kinds == ["shape", "image", "text"]
     assert [e["z"] for e in slide["elements"]] == [0, 1, 2]
     text = slide["elements"][2]
     assert (text["x"], text["y"], text["w"], text["h"]) == (2560, -720, 4, 120)
@@ -96,9 +93,9 @@ def test_every_layout_converts_in_place(layout):
         el = texts[value]
         x, y, w, h, size = model.GEOMETRY[layout][name]
         assert (el["x"], el["y"], el["w"], el["h"], el["style"]["size"]) == (x, y, w, h, size)
-    assert model.to_free(free) == free  # already free
+    assert model.to_free(free) == free
     if layout in ("title", "section", "bullets", "two_column"):
-        assert any(e["kind"] == "shape" for e in free["elements"])  # the accent bar
+        assert any(e["kind"] == "shape" for e in free["elements"])
 
 
 def test_free_slides_in_text_images_and_outline():
@@ -115,9 +112,6 @@ def test_free_slides_in_text_images_and_outline():
     assert "## Slide 1 (free)" in out and "text at x=80 y=60 w=600 h=100 · size 48, bold" in out
     assert "ellipse at x=100 y=400" in out and src in out
     assert model.slide_label(clean["slides"][0]) == "Big **news**"
-
-
-# ---- API: convert, save, export ----
 
 
 def test_convert_save_and_export_positions(client):
@@ -168,11 +162,8 @@ def test_convert_save_and_export_positions(client):
     oval = texts["Go"]
     assert oval.auto_shape_type == MSO_SHAPE.OVAL and oval.left == 900 * EMU
     pics = [s for s in shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
-    assert len(pics) == 1  # contained in its 300 x 200 box (the image is 60 x 40: fills it)
+    assert len(pics) == 1
     assert pics[0].left == 640 * EMU and pics[0].width == 300 * EMU
-
-
-# ---- .pptx import ----
 
 
 def make_pptx(widescreen=True) -> bytes:
@@ -235,11 +226,10 @@ def test_pptx_import(client):
     by_text = {e.get("text"): e for e in free["elements"]}
     ft = by_text["Free text"]
     assert (round(ft["x"]), round(ft["y"]), round(ft["w"])) == (96, 96, 480)
-    assert ft["style"]["size"] == 40  # 30 pt
+    assert ft["style"]["size"] == 40
     assert by_text["42"]["kind"] == "shape" and by_text["42"]["shape"] == "ellipse"
     assert any(e["kind"] == "image" for e in free["elements"])
 
-    # A 4:3 deck is scaled into 1280 x 720.
     r = client.post(
         "/api/import", headers=AUTH, files={"file": ("old.pptx", make_pptx(False), "x/y")}
     )
@@ -254,9 +244,6 @@ def test_pptx_import(client):
         ).status_code
         == 400
     )
-
-
-# ---- Amy's element tools ----
 
 
 def test_amy_arranges_a_slide(client, mcp):
@@ -304,9 +291,6 @@ def test_amy_arranges_a_slide(client, mcp):
     mcp.call("add_slide", deck="Pitch", slide={"layout": "quote", "quote": "Q"})
     text, err = mcp.call("update_element", deck="Pitch", slide_number=2, element="x")
     assert err and "update_slide" in text
-
-
-# ---- AI in the editor ----
 
 
 class FakeAI:
@@ -387,7 +371,7 @@ def test_ai_jobs(ai_client):
     ]
     assert "image" not in draft["deck"]["slides"][2]
     assert fake.requests[-1]["model"] == "ollama/qwen3:8b"
-    assert client.get("/api/decks", headers=AUTH).json() == []  # a preview, not saved
+    assert client.get("/api/decks", headers=AUTH).json() == []
 
     fake.answers["improve one presentation slide"] = (
         '{"layout": "bullets", "title": "Facts!", "body": "- Pollinate crops"}'

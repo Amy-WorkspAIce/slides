@@ -16,7 +16,6 @@ import secrets
 LAYOUTS = ("title", "section", "bullets", "two_column", "image", "quote", "free")
 THEMES = ("dark", "light")
 
-# Which fields each layout shows (all fields are kept, so switching layouts loses nothing).
 SHOWS = {
     "title": ("title", "subtitle"),
     "section": ("title", "subtitle"),
@@ -44,9 +43,6 @@ _ID = re.compile(r"^[0-9a-f]{8,16}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-# The slide is 1280 x 720 px (96 per inch: 13.333 x 7.5 in). Where each layout draws its fields:
-# x, y, w, h and the font size in px. Mirrored in the frontend's slide styles; the .pptx export
-# and the free-layout conversion use these.
 W, H = 1280, 720
 GEOMETRY = {
     "title": {"title": (80, 220, 1120, 170, 64), "subtitle": (80, 410, 1120, 110, 28)},
@@ -65,7 +61,6 @@ GEOMETRY = {
     "quote": {"quote": (140, 170, 1000, 330, 40), "attribution": (140, 520, 1000, 60, 24)},
 }
 
-# Positioned elements (the free layout).
 KINDS = ("text", "image", "shape")
 SHAPES = ("rect", "ellipse")
 COLORS = ("ink", "muted", "accent", "accent2")
@@ -115,7 +110,6 @@ def clean_slide(raw: object, strict: bool = False) -> dict:
                 "a picture from a URL or data."
             )
     if layout == "free":
-        # A free slide is its elements (and notes); layout fields would only go stale.
         slide = {
             "id": slide["id"],
             "layout": "free",
@@ -140,7 +134,6 @@ def clean_slide(raw: object, strict: bool = False) -> dict:
                 el["id"] = new_id()
             seen.add(el["id"])
             elements.append(el)
-        # Stacking order is list order; z is kept in step so it reads naturally.
         elements.sort(key=lambda e: e["z"])
         for i, el in enumerate(elements):
             el["z"] = i
@@ -153,7 +146,7 @@ def _num(v, low: float, high: float, default: float) -> float:
         n = float(v)
     except (TypeError, ValueError):
         return default
-    if n != n:  # NaN
+    if n != n:
         return default
     return round(max(low, min(high, n)), 1)
 
@@ -295,7 +288,7 @@ def clean_deck(raw: object) -> dict:
         raise DeckError(f"A deck holds at most {MAX_SLIDES} slides.")
     out = [clean_slide(s) for s in slides if isinstance(s, dict)]
     seen: set[str] = set()
-    for s in out:  # ids must be unique (duplicated slides from older clients get new ones)
+    for s in out:
         while s["id"] in seen:
             s["id"] = new_id()
         seen.add(s["id"])
@@ -325,8 +318,6 @@ def image_names(deck: dict) -> set[str]:
                 names.add(e["src"].rsplit("/", 1)[-1])
     return names
 
-
-# ---- the little Markdown slide bodies use ----
 
 _LIST = re.compile(r"^(\s*)([-*+•]|\d+[.)])\s+(.*)$")
 _INLINE = re.compile(r"(\*\*[^*]+\*\*|__[^_]+__|\*[^*\s][^*]*\*|_[^_\s][^_]*_|`[^`]+`)")

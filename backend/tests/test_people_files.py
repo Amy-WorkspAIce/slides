@@ -10,7 +10,7 @@ from app.config import Settings
 from app.main import create_app
 from tests.conftest import AUTH
 
-SECRET = "hub-secret"  # noqa: S105 - a test secret
+SECRET = "hub-secret"  # noqa: S105
 
 
 @pytest.fixture
@@ -34,7 +34,6 @@ def test_sign_in_and_files(hub):
     access = sign_token(SECRET, {"kind": "access", "name": "kim", "role": "member", "aud": "slides",
                                  "iat": int(now), "exp": int(now) + 300})  # fmt: skip
     kim = {"Authorization": f"Bearer {access}"}
-    # Sam's deck is Sam's (AMY-54) until it's shared.
     assert hub.get("/api/files", headers=kim).json()["items"] == []
     assert hub.get("/api/decks", headers=kim).json() == []
     assert hub.get(f"/api/decks/{item_id}", headers=kim).status_code == 404
@@ -57,7 +56,6 @@ def test_sign_in_and_files(hub):
     assert hub.get(f"/api/decks/{item_id}", headers=sam).json()["updated_by"] == "kim"
     assert hub.delete(f"/api/files/{item_id}", headers=kim).status_code == 204
     assert hub.get("/api/files", headers=AUTH).json()["items"] == []
-    # Only the owner empties it from the trash; people don't get Amy's tools.
     assert hub.delete(f"/api/decks/{item_id}?forever=1", headers=kim).status_code == 403
     assert hub.delete(f"/api/decks/{item_id}?forever=1", headers=sam).status_code == 204
     assert hub.post("/mcp", headers=sam, json={}).status_code == 403
