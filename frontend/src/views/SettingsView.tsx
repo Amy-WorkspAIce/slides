@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPref, setPref, type Api, type SystemInfo } from "../api";
-import { SuiteThemeNote, useSuiteTheme } from "../suite/theme";
+import { SuiteThemeNote, useSuiteTheme } from "@amy-workspaice/suite/theme";
 
 function AiModel({ api }: { api: Api }) {
   const [models, setModels] = useState<{ configured: boolean; models: string[]; error: string | null } | null>(null);

@@ -5,7 +5,8 @@ import { ago, whoDid, type Api, type Deck, type DeckSummary } from "../api";
 import { follow } from "../events";
 import { Icon } from "../icons";
 import { SlideFrame, SlideView } from "../slide";
-import { useFeature } from "../suite/theme";
+import { useFeature } from "@amy-workspaice/suite/theme";
+import { confirmDialog } from "@amy-workspaice/suite/dialog";
 
 type Props = { api: Api; onError: (e: unknown) => void; go: (r: Route) => void; trash?: boolean };
 
@@ -179,7 +180,7 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
                     </button>
                     <button
                       className="link small danger"
-                      onClick={() => confirm(`Delete "${d.title}" for good?`) && void act(() => api.purge(d.id))}
+                      onClick={async () => (await confirmDialog({ title: `Delete "${d.title}" for good?`, text: "It can't be brought back.", ok: "Delete forever", danger: true })) && void act(() => api.purge(d.id))}
                     >
                       Delete forever
                     </button>

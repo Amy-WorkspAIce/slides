@@ -17,13 +17,14 @@ import {
 import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
 import { FreeCanvas, FreeTools, newElement } from "../free";
-import { useDrag } from "../drag";
+import { useDrag } from "@amy-workspaice/suite/drag";
 import { Icon } from "../icons";
-import { ShareButton } from "../share";
+import { ShareButton } from "@amy-workspaice/suite/share";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
 import { Revisions } from "./Revisions";
-import { useFeature } from "../suite/theme";
+import { useFeature } from "@amy-workspaice/suite/theme";
+import { confirmDialog } from "@amy-workspaice/suite/dialog";
 
 type Props = { api: Api; id: string; onError: (e: unknown) => void; go: (r: Route) => void };
 type Status = "saved" | "unsaved" | "saving" | "error" | "conflict";
@@ -217,7 +218,7 @@ export function EditorView({ api, id, onError, go }: Props) {
       return;
     }
     if (s.layout === "free") {
-      if (!confirm("Use a layout for this slide? Its boxes are replaced by the layout's fields (the version before stays in History).")) return;
+      if (!(await confirmDialog({ title: "Use a layout for this slide?", text: "Its boxes are replaced by the layout's fields (the version before stays in History).", ok: "Use the layout" }))) return;
       const words = (s.elements ?? []).filter((e) => e.text).sort((a, b) => a.y - b.y || a.x - b.x);
       replaceSlide(i, {
         id: s.id,

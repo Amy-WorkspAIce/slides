@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Api, Deck, RewriteMode, Slide, Theme } from "./api";
 import { Icon } from "./icons";
 import { SlideFrame, SlideView } from "./slide";
+import { promptDialog } from "@amy-workspaice/suite/dialog";
 
 /** What an AI job proposes, shown before anything changes. */
 export type Proposal =
@@ -42,10 +43,10 @@ export function AiMenu({
     }
   }
 
-  const rewrite = (mode: RewriteMode, label: string) => {
+  const rewrite = async (mode: RewriteMode, label: string) => {
     let instruction = "";
     if (mode === "custom") {
-      instruction = prompt("How should Amy rewrite this slide?", "") ?? "";
+      instruction = (await promptDialog({ title: "Rewrite this slide", label: "How should Amy rewrite it?", ok: "Rewrite" })) ?? "";
       if (!instruction.trim()) return;
     }
     void run(label, async () => ({ kind: "slide", before: slide, after: (await api.aiRewrite(slide, mode, instruction)).slide }));
