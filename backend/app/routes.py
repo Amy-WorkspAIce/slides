@@ -104,8 +104,8 @@ async def create_deck(request: Request, body: NewDeck) -> dict:
         row = _decks(request).create(body.title, body.deck, author=_by(request))
     except DeckError as exc:
         raise HTTPException(400, str(exc)) from exc
-    request.app.state.sharing.claim(row["id"], actor_of(request))
-    return row
+    shared = request.app.state.sharing.claim_request(row["id"], request)
+    return row | ({"shared_with": shared} if shared else {})
 
 
 def _get(request: Request, deck_id: str) -> dict:
@@ -188,8 +188,8 @@ async def import_deck(request: Request, file: UploadFile = File(...)) -> dict:  
         raise HTTPException(400, str(exc)) from exc
     by = _by(request) if actor_of(request) else "import"
     row = _decks(request).create(title, deck, author=by, note=f"Imported {file.filename}")
-    request.app.state.sharing.claim(row["id"], actor_of(request))
-    return row
+    shared = request.app.state.sharing.claim_request(row["id"], request)
+    return row | ({"shared_with": shared} if shared else {})
 
 
 @router.get("/decks/{deck_id}/revisions")

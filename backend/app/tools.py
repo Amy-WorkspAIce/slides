@@ -210,9 +210,9 @@ def tools(
             slides = [model.clean_slide({"layout": "title", "title": title})]
         theme = args.get("theme") if args.get("theme") in model.THEMES else "dark"
         row = decks.create(title, {"theme": theme, "slides": slides}, "amy", "Created")
-        if sharing is not None:
-            sharing.claim(row["id"], me())
-        return f'Created "{row["title"]}" (id {row["id"]}) with {len(slides)} slide(s).'
+        shared = sharing.claim_made(row["id"], current()) if sharing is not None else None
+        also = f" Shared with {shared}." if shared else ""
+        return f'Created "{row["title"]}" (id {row["id"]}) with {len(slides)} slide(s).{also}'
 
     async def add_slide(args: dict) -> str:
         row = get(args)

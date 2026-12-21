@@ -50,6 +50,12 @@ kept in the deck's history.
 - **Dragging works on phones:** the slide rail reorders with a finger after a short hold (AMY-84).
 - **Admins can turn parts off** in the Admin Dashboard (Apps → Customize): AI help (AMY-87).
 
+## Bots work for someone (v0.9)
+
+What a hub service account makes (a deck, by the API or an Amy tool) is shared with the person
+who made or approved the account in the hub, as editor, and the response says who
+(`shared_with`). Without one, the install's owner sees it, as before (AMY-183).
+
 ## Signing in and Home (v0.5)
 
 - **Sign in with your account:** Open in the Admin Dashboard (or Home) now signs you in as

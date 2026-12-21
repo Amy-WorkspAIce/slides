@@ -55,6 +55,7 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.state.http = http or httpx.AsyncClient(timeout=30)
     app.state.decks = Decks(Database(settings.data_dir / "slides.db"), Events())
     app.state.sharing = Sharing(app.state.people, "deck", "deck", param="deck_id")
+    app.state.sharing.accounts = app.state.hub_accounts
     app.state.sharing.adopt(app.state.decks.db.all_ids())
     app.state.images = Images(settings.data_dir / "images")
     app.state.ai = AIClient(settings.ai_url, settings.ai_key, app.state.http, app="Slides")
