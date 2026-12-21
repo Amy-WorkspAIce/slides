@@ -31,15 +31,11 @@ export function follow(api: Api, deck: string | null, onEvent: (e: ChangeEvent) 
             if (data) {
               try {
                 onEvent(JSON.parse(data));
-              } catch {
-                // not an event
-              }
+              } catch {}
             }
           }
         }
-      } catch {
-        // dropped or stopped
-      }
+      } catch {}
       if (!stopped) await new Promise((r) => setTimeout(r, 3000));
     }
   }

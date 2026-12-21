@@ -299,9 +299,7 @@ export function EditorView({ api, id, onError, go }: Props) {
           const k = Math.min(640 / bmp.width, 480 / bmp.height, 1);
           w = Math.round(bmp.width * k);
           h = Math.round(bmp.height * k);
-        } catch {
-          // keep the default box
-        }
+        } catch {}
         const els = s.elements ?? [];
         const el = newElement("image", els.length, { src, w, h, x: Math.round((1280 - w) / 2), y: Math.round((720 - h) / 2) });
         setElements(at, [...els, el]);
