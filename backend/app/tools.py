@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 
 import httpx
-from amy_common import charts
+from amy_common import charts, diagrams
 from amy_common.identity import AccessError, current
 from amy_common.images import MAX_BYTES, ImageError, Images
 from amy_common.mcp import McpTool, ToolFailed
@@ -27,7 +27,8 @@ INSTRUCTIONS = (
     "indent two spaces for sub-points) with **bold** and *italic*. Every slide can have "
     "speaker notes. Read a deck with read_deck, build one with create_deck, and change it "
     "slide by slide (slides are numbered from 1). Put charts on slides with add_chart_slide "
-    "(give the numbers; it draws them) and pictures with add_image_slide. Keep slides short: "
+    "(give the numbers; it draws them), boxes-and-arrows diagrams with add_diagram_slide "
+    "(Mermaid source) and pictures with add_image_slide. Keep slides short: "
     "a title and 3-6 bullets, with detail in the notes. For a custom arrangement, use the free "
     "layout: positioned text boxes, images and shapes (add_element; x, y, w, h in a 1280 x 720 "
     "slide). Adding an element to a layout slide turns it into a free slide, keeping its text "
@@ -291,6 +292,27 @@ def tools(
             raise ToolFailed(str(exc)) from exc
         return image_slide(row, args, images.save(png), title, f"a {args.get('type')} chart")
 
+    async def add_diagram_slide(args: dict) -> str:
+        row = get(args)
+        try:
+            source = diagrams.check(str(args.get("source") or ""))
+        except diagrams.DiagramError as exc:
+            raise ToolFailed(str(exc)) from exc
+        title = str(args.get("title") or "").strip()
+        elements = []
+        if title:
+            elements.append({"kind": "text", "x": 80, "y": 40, "w": 1120, "h": 90, "z": 0,
+                             "text": title, "style": {"size": 44, "bold": True}})  # fmt: skip
+        top = 150 if title else 60
+        elements.append({"kind": "diagram", "x": 80, "y": top, "w": 1120, "h": 680 - top,
+                         "z": len(elements), "text": source})  # fmt: skip
+        fields = {"notes": args["notes"]} if args.get("notes") else {}
+        slide = strict({"layout": "free", "elements": elements, **fields})
+        at = insert_at(row, args)
+        deck = row["deck"]
+        deck["slides"].insert(at, slide)
+        return change(row, deck, f"Added a {diagrams.kind_of(source)} diagram as slide {at + 1}.")
+
     async def add_image_slide(args: dict) -> str:
         row = get(args)
         url, data64 = str(args.get("url") or "").strip(), str(args.get("data") or "").strip()
@@ -522,6 +544,28 @@ def tools(
             ["deck", "slide_number"],
         ),
         McpTool(
+            "add_diagram_slide",
+            "Add a diagram slide",
+            "Draw boxes and arrows from Mermaid source and add it as a slide: flowcharts, "
+            "sequence, state, class and ER diagrams, timelines, mind maps. Slides draws it and it "
+            "can be edited later (double-click). Example source: "
+            '"flowchart LR\\n  Idea --> Draft --> Review". For charts of numbers, use '
+            "add_chart_slide.",
+            add_diagram_slide,
+            {
+                "deck": DECK,
+                "title": {"type": "string"},
+                "source": {
+                    "type": "string",
+                    "description": "Mermaid source, starting with the diagram type (flowchart LR, "
+                    "sequenceDiagram, stateDiagram-v2, timeline, mindmap...)",
+                },
+                "notes": TEXT["notes"],
+                "position": POSITION,
+            },
+            ["deck", "source"],
+        ),
+        McpTool(
             "add_chart_slide",
             "Add a chart slide",
             "Draw a chart from numbers and add it as a slide. Types: bar, horizontal_bar, "
@@ -569,17 +613,18 @@ def tools(
         ),
         McpTool(
             "add_element",
-            "Add a text box or shape",
-            "Put a positioned text box or shape (rect, ellipse) on a slide. The slide is 1280 "
-            "wide and 720 tall, (0, 0) is the top left; keep 60-80 px margins. Text is Markdown "
-            "('- ' bullets, **bold**). A layout slide becomes a free slide, keeping its text in "
-            "place. Pictures go on slides with add_image_slide.",
+            "Add a text box, shape or diagram",
+            "Put a positioned text box, shape (rect, ellipse) or diagram on a slide. The slide is "
+            "1280 wide and 720 tall, (0, 0) is the top left; keep 60-80 px margins. Text is "
+            "Markdown ('- ' bullets, **bold**); a diagram's text is Mermaid source. A layout "
+            "slide becomes a free slide, keeping its text in place. Pictures go on slides with "
+            "add_image_slide.",
             add_element,
             {
                 "deck": DECK,
                 "slide_number": NUMBER,
                 **ELEMENT,
-                "kind": {"type": "string", "enum": ["text", "shape"]},
+                "kind": {"type": "string", "enum": ["text", "shape", "diagram"]},
             },
             ["deck", "slide_number", "kind", "x", "y", "w", "h"],
         ),

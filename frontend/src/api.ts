@@ -170,7 +170,7 @@ export type ElementStyle = {
 /** A positioned element on a free slide; x, y, w, h are in the 1280 x 720 slide. */
 export type SlideElement = {
   id: string;
-  kind: "text" | "image" | "shape";
+  kind: "text" | "image" | "shape" | "diagram";
   x: number;
   y: number;
   w: number;

@@ -193,6 +193,9 @@ def _element(slide, el: dict, c: dict, images: Images | None) -> None:
     if el["kind"] == "image":
         _picture(slide, (x, y, w, h, 0), el.get("src", ""), images, c)
         return
+    if el["kind"] == "diagram":
+        _diagram_source(slide, (x, y, w, h, 0), el.get("text", ""), c)
+        return
     if el["kind"] == "shape":
         kind = MSO_SHAPE.OVAL if el.get("shape") == "ellipse" else MSO_SHAPE.RECTANGLE
         shape = slide.shapes.add_shape(kind, px(x), px(y), px(w), px(h))
@@ -213,6 +216,18 @@ def _element(slide, el: dict, c: dict, images: Images | None) -> None:
         tf = _frame(slide, (x, y, w, h, 0))
     tf.vertical_anchor = ANCHOR.get(st.get("valign", "top"), MSO_ANCHOR.TOP)
     _paragraphs(tf, el.get("text", ""), st, c)
+
+
+def _diagram_source(slide, box, source: str, c: dict) -> None:
+    """A diagram's Mermaid source as text: PowerPoint can't draw Mermaid (AMY-187)."""
+    tf = _frame(slide, box)
+    label = tf.paragraphs[0].add_run()
+    label.text = "Diagram (Mermaid source; Slides draws it)"
+    _style(label, 14, c["muted"], italic=True)
+    for line in source.split("\n"):
+        r = tf.add_paragraph().add_run()
+        r.text = line
+        _style(r, 14, c["ink"], code=True)
 
 
 def _paragraphs(tf, text: str, st: dict, c: dict) -> None:

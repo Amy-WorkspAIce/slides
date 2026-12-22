@@ -13,6 +13,8 @@ its fields exactly where the layout drew them, so nothing moves when you start a
 import re
 import secrets
 
+from amy_common import diagrams
+
 LAYOUTS = ("title", "section", "bullets", "two_column", "image", "quote", "free")
 THEMES = ("dark", "light")
 
@@ -61,7 +63,7 @@ GEOMETRY = {
     "quote": {"quote": (140, 170, 1000, 330, 40), "attribution": (140, 520, 1000, 60, 24)},
 }
 
-KINDS = ("text", "image", "shape")
+KINDS = ("text", "image", "shape", "diagram")
 SHAPES = ("rect", "ellipse")
 COLORS = ("ink", "muted", "accent", "accent2")
 FILLS = ("none", "accent", "accent2", "muted", "ink", "surface")
@@ -172,6 +174,14 @@ def clean_element(raw: object, strict: bool = False) -> dict:
     text = clean_text(raw.get("text"), ELEMENT_TEXT)
     if text and kind in ("text", "shape"):
         el["text"] = text
+    if kind == "diagram":
+        try:
+            el["text"] = diagrams.check(text)
+        except diagrams.DiagramError as exc:
+            if strict:
+                raise DeckError(str(exc)) from exc
+            if text:
+                el["text"] = text
     if kind == "image":
         src = str(raw.get("src") or "").strip()
         if not IMAGE_SRC.fullmatch(src):
@@ -184,7 +194,7 @@ def clean_element(raw: object, strict: bool = False) -> dict:
         el["shape"] = raw.get("shape") if raw.get("shape") in SHAPES else "rect"
     st = raw.get("style") if isinstance(raw.get("style"), dict) else {}
     style: dict = {}
-    if kind != "image":
+    if kind in ("text", "shape"):
         style["size"] = int(_num(st.get("size"), 8, 200, 28))
         for flag in ("bold", "italic"):
             if st.get(flag):
@@ -398,9 +408,10 @@ def outline(title: str, deck: dict) -> str:
 def element_line(e: dict) -> str:
     """One element as Amy reads it."""
     st = e.get("style") or {}
-    what = {"text": "text", "image": "image", "shape": e.get("shape", "rect")}[e["kind"]]
+    what = {"text": "text", "image": "image", "shape": e.get("shape", "rect"),
+            "diagram": "diagram (Mermaid)"}[e["kind"]]  # fmt: skip
     bits = [f"[{e['id']}] {what} at x={e['x']:g} y={e['y']:g} w={e['w']:g} h={e['h']:g}"]
-    if e["kind"] != "image":
+    if e["kind"] in ("text", "shape"):
         look = [f"size {st.get('size', 28)}"]
         look += [k for k in ("bold", "italic") if st.get(k)]
         if st.get("align", "left") != "left":

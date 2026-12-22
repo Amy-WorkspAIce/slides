@@ -11,6 +11,10 @@ kept in the deck's history.
 - **Layouts**: title, section, title and bullets, two columns, image (with caption), quote.
   Text is edited in place on the slide; bullets are written one per line (`- point`, indent
   two spaces for a sub-point) with `**bold**`, `*italic*` and `` `code` ``.
+- **Diagrams (v0.11, AMY-187)**: add a diagram on a free slide (the **Diagram** button) and
+  double-click to write its Mermaid source; it's drawn on the slide and when presenting. Amy adds
+  one with `add_diagram_slide` (or `add_element` kind `diagram`). PowerPoint export keeps the
+  Mermaid source as text, since PowerPoint can't draw Mermaid.
 - **Free layout**: place text boxes, images, rectangles and ellipses anywhere. Drag to move,
   handles to resize (Shift keeps proportions), guides snap to the slide's edges, centre and
   other elements (Alt to place freely), arrows nudge (Shift: 10 px), double-click to type,

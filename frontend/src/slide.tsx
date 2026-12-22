@@ -1,3 +1,4 @@
+import { Diagram } from "@amy-workspaice/suite/diagram";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Slide, SlideElement, TextField, Theme } from "./api";
 
@@ -219,6 +220,7 @@ export function elementStyle(el: SlideElement): React.CSSProperties {
   const st = el.style ?? {};
   const base: React.CSSProperties = { left: el.x, top: el.y, width: el.w, height: el.h };
   if (el.kind === "image") return base;
+  if (el.kind === "diagram") return { ...base, color: "var(--s-ink)" };
   const fill = st.fill ?? "accent";
   return {
     ...base,
@@ -238,6 +240,8 @@ export function ElementView({ el, children }: { el: SlideElement; children?: Rea
     <div className={`s-el s-el-${el.kind} ${el.shape === "ellipse" ? "ellipse" : ""}`} style={elementStyle(el)}>
       {el.kind === "image" ? (
         el.src ? <img src={el.src} alt="" draggable={false} /> : null
+      ) : el.kind === "diagram" ? (
+        el.text && <Diagram source={el.text} />
       ) : (
         el.text && <Body text={el.text} shrink={false} />
       )}

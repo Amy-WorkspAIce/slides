@@ -200,6 +200,7 @@ export function FreeCanvas({
           >
             <ElementView el={el}>
               {!el.text && el.kind === "text" && <span className="s-placeholder">Double-click to type</span>}
+              {!el.text && el.kind === "diagram" && <span className="s-placeholder">Double-click to write the diagram (Mermaid)</span>}
             </ElementView>
           </div>
         ),
@@ -226,6 +227,7 @@ export function FreeCanvas({
 export function newElement(kind: SlideElement["kind"], z: number, extra: Partial<SlideElement> = {}): SlideElement {
   const base: SlideElement = { id: newId(), kind, x: 440, y: 260, w: 400, h: 200, z };
   if (kind === "text") return { ...base, y: 300, h: 120, text: "", style: { size: 32 }, ...extra };
+  if (kind === "diagram") return { ...base, x: 240, y: 180, w: 800, h: 360, text: "flowchart LR\n  Idea --> Draft --> Done", style: {}, ...extra };
   if (kind === "shape") return { ...base, shape: "rect", w: 240, h: 240, x: 520, y: 240, style: { fill: "accent", align: "center", valign: "middle", size: 28 }, ...extra };
   return { ...base, ...extra };
 }
@@ -246,7 +248,7 @@ export function FreeTools({
 }) {
   const elements = slide.elements ?? [];
   const el = elements.find((e) => e.id === selected);
-  const add = (kind: "text" | "shape", extra: Partial<SlideElement> = {}) => {
+  const add = (kind: "text" | "shape" | "diagram", extra: Partial<SlideElement> = {}) => {
     const n = newElement(kind, elements.length, extra);
     onChange([...elements, n]);
     onSelect(n.id);
@@ -268,6 +270,9 @@ export function FreeTools({
         <button className="tool" title="Add an image" aria-label="Add an image" onClick={onAddImage}>
           <Icon name="image" />
         </button>
+        <button className="tool wide" title="Add a diagram (Mermaid)" onClick={() => add("diagram")}>
+          <Icon name="codeBlock" /> Diagram
+        </button>
         <button className="tool" title="Add a rectangle" aria-label="Add a rectangle" onClick={() => add("shape")}>
           <span className="shape-icon rect" />
         </button>
@@ -277,7 +282,7 @@ export function FreeTools({
       </span>
       {el && (
         <>
-          {el.kind !== "image" && (
+          {el.kind !== "image" && el.kind !== "diagram" && (
             <span className="tool-group">
               <input
                 className="size-input"
