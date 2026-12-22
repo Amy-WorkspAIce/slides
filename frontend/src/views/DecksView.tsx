@@ -158,7 +158,7 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
                 <div className="deck-cover">
                   {d.cover?.slide ? (
                     <SlideFrame>
-                      <SlideView slide={d.cover.slide} theme={d.cover.theme} />
+                      <SlideView slide={d.cover.slide} look={d.cover} />
                     </SlideFrame>
                   ) : (
                     <SlideFrame>

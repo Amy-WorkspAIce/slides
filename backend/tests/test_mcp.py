@@ -30,7 +30,7 @@ def test_protocol(client, mcp):
     tools = {t["name"]: t for t in mcp.rpc("tools/list").json()["result"]["tools"]}
     assert set(tools) == {
         "list_decks", "read_deck", "create_deck", "add_slide", "update_slide", "move_slide",
-        "delete_slide", "add_chart_slide", "add_diagram_slide", "add_image_slide", "set_deck_theme", "delete_deck", "add_element", "update_element", "delete_element",
+        "delete_slide", "add_chart_slide", "add_diagram_slide", "add_image_slide", "set_deck_theme", "delete_deck", "add_element", "update_element", "delete_element", "arrange_elements",
     }  # fmt: skip
     assert tools["read_deck"]["annotations"]["readOnlyHint"] is True
     assert tools["list_decks"]["annotations"]["readOnlyHint"] is True

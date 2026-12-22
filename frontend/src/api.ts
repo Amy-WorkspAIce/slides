@@ -143,19 +143,36 @@ export class Api {
   }
 }
 
-export const LAYOUTS = ["title", "section", "bullets", "two_column", "image", "quote", "free"] as const;
+export const LAYOUTS = ["title", "section", "bullets", "two_column", "comparison", "image", "image_text", "stat", "quote", "free"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 export const LAYOUT_NAMES: Record<Layout, string> = {
   title: "Title",
   section: "Section",
   bullets: "Title and bullets",
   two_column: "Two columns",
+  comparison: "Comparison",
   image: "Image",
+  image_text: "Text and image",
+  stat: "Big number",
   quote: "Quote",
   free: "Free layout",
 };
 
-export type TextField = "title" | "subtitle" | "body" | "left" | "right" | "caption" | "quote" | "attribution" | "notes";
+export type TextField =
+  | "title"
+  | "subtitle"
+  | "body"
+  | "left"
+  | "right"
+  | "left_title"
+  | "right_title"
+  | "caption"
+  | "quote"
+  | "attribution"
+  | "notes";
+
+export type Role = "ink" | "muted" | "accent" | "accent2";
+export type LineEnd = "none" | "arrow" | "dot";
 
 export type ElementStyle = {
   size?: number;
@@ -163,14 +180,22 @@ export type ElementStyle = {
   italic?: boolean;
   align?: "left" | "center" | "right";
   valign?: "top" | "middle" | "bottom";
-  color?: "ink" | "muted" | "accent" | "accent2";
+  color?: Role;
   fill?: "none" | "accent" | "accent2" | "muted" | "ink" | "surface";
+  font?: "heading" | "body";
+  stroke?: Role;
+  width?: number;
+  dash?: "solid" | "dash" | "dot";
+  start?: LineEnd;
+  end?: LineEnd;
 };
 
-/** A positioned element on a free slide; x, y, w, h are in the 1280 x 720 slide. */
+/** A positioned element on a free slide; x, y, w, h are in the 1280 x 720 slide. A line runs
+ * across its box from the top left to the bottom right, unless flipped. Elements that share a
+ * group move, align and copy as one. */
 export type SlideElement = {
   id: string;
-  kind: "text" | "image" | "shape" | "diagram";
+  kind: "text" | "image" | "shape" | "diagram" | "line";
   x: number;
   y: number;
   w: number;
@@ -178,15 +203,24 @@ export type SlideElement = {
   z: number;
   text?: string;
   src?: string;
-  shape?: "rect" | "ellipse";
+  shape?: "rect" | "rounded" | "ellipse";
+  group?: string;
+  flip_h?: boolean;
+  flip_v?: boolean;
   style?: ElementStyle;
 };
 
 export type Slide = { id: string; layout: Layout; image?: string; elements?: SlideElement[] } & Partial<Record<TextField, string>>;
 export type RewriteMode = "shorter" | "punchier" | "detail" | "custom";
 export type AppSettings = { ai_model: string | null };
-export type Theme = "dark" | "light";
-export type Deck = { theme: Theme; slides: Slide[] };
+export const THEMES = ["dark", "light", "paper", "ocean", "forest", "mono"] as const;
+export type Theme = (typeof THEMES)[number];
+export type ColorRole = "bg" | Role;
+export type FontKey = "amy" | "arial" | "calibri" | "verdana" | "trebuchet" | "georgia" | "times" | "courier";
+/** A deck's look beyond its theme: colors (hex without #, per role) and fonts. */
+export type DeckStyle = { colors?: Partial<Record<ColorRole, string>>; heading_font?: FontKey; body_font?: FontKey };
+export type Look = { theme: Theme; style?: DeckStyle };
+export type Deck = Look & { slides: Slide[] };
 
 export type SystemInfo = { version: string; ai: boolean; trash_days: number; accounts?: boolean; me?: string | null };
 
@@ -200,7 +234,7 @@ export type DeckSummary = {
   updated_at: number;
   updated_by: string;
   deleted_at: number | null;
-  cover: { theme: Theme; slide: Slide | null } | null;
+  cover: (Look & { slide: Slide | null }) | null;
   role?: "owner" | "editor" | "viewer";
 };
 

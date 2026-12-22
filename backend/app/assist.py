@@ -20,6 +20,10 @@ LAYOUT_GUIDE = (
     '- {"layout": "section", "title": "...", "subtitle": "..."} (a divider)\n'
     '- {"layout": "bullets", "title": "...", "body": "- point\\n- point\\n  - sub-point"}\n'
     '- {"layout": "two_column", "title": "...", "left": "- ...", "right": "- ..."}\n'
+    '- {"layout": "comparison", "title": "...", "left_title": "Before", "left": "- ...", '
+    '"right_title": "After", "right": "- ..."} (two things side by side)\n'
+    '- {"layout": "stat", "title": "42%", "subtitle": "what the number means"} (one big '
+    "number)\n"
     '- {"layout": "quote", "quote": "...", "attribution": "..."}\n'
     'Every slide may have "notes": what the speaker says (2-4 sentences).\n'
     "Body text is Markdown bullets with **bold** for key words. Keep slides short: a title "
@@ -79,7 +83,7 @@ def _slides(raw, limit: int) -> list[dict]:
     for item in items[:limit]:
         if not isinstance(item, dict):
             continue
-        if item.get("layout") in ("free", "image"):
+        if item.get("layout") in ("free", "image", "image_text"):
             item = {**item, "layout": "bullets"}
         item.pop("image", None)
         out.append(model.clean_slide(item))

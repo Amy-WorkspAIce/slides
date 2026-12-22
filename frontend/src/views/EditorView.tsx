@@ -10,13 +10,15 @@ import {
   type Deck,
   type DeckDoc,
   type Layout,
+  type Look,
   type Slide,
   type SlideElement,
   type TextField,
 } from "../api";
+import { ThemeMenu } from "../ThemeMenu";
 import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
-import { FreeCanvas, FreeTools, newElement } from "../free";
+import { FreeCanvas, FreeTools, newElement, type ChangeElements } from "../free";
 import { useDrag } from "@amy-workspaice/suite/drag";
 import { Icon } from "@amy-workspaice/suite/icons";
 import { ShareButton } from "@amy-workspaice/suite/share";
@@ -28,6 +30,9 @@ import { confirmDialog } from "@amy-workspaice/suite/dialog";
 
 type Props = { api: Api; id: string; onError: (e: unknown) => void; go: (r: Route) => void };
 type Status = "saved" | "unsaved" | "saving" | "error" | "conflict";
+type Snapshot = { deck: Deck; title: string; current: number };
+const HISTORY = 200;
+const MERGE_MS = 2000;
 
 const STATUS: Record<Status, string> = {
   saved: "Saved",
@@ -43,6 +48,11 @@ const imagesIn = (files: FileList | null | undefined) => Array.from(files ?? [])
  * One deck: slides down the side, the selected slide large and editable in place, speaker
  * notes under it. Saves as you type. When Amy (or another tab) changes the deck it reloads,
  * or asks which version to keep if you have unsaved changes.
+ *
+ * Undo (Ctrl+Z) and redo (Ctrl+Shift+Z or Ctrl+Y) cover every edit in this tab: text, notes,
+ * the title, layouts, the deck's look, adding, moving and deleting slides, and everything on a
+ * free slide. One continuing edit (a drag, typing in one field) is one step. Changes from
+ * elsewhere start a fresh history; History (the panel) keeps every saved version.
  */
 export function EditorView({ api, id, onError, go }: Props) {
   const [doc, setDoc] = useState<DeckDoc | null>(null);
@@ -65,7 +75,13 @@ export function EditorView({ api, id, onError, go }: Props) {
     onDrop: () => {},
   });
   const dragging = drag.dragging === null ? null : deck?.slides.findIndex((x) => x.id === drag.dragging) ?? null;
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const past = useRef<Snapshot[]>([]);
+  const future = useRef<Snapshot[]>([]);
+  const lastEdit = useRef<{ key: string; at: number } | null>(null);
+  const [, setSteps] = useState(0);
+  const currentRef = useRef(0);
+  currentRef.current = current;
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [aiReady, setAiOn] = useState(false);
   const aiOn = useFeature("ai") && aiReady;
@@ -91,6 +107,10 @@ export function EditorView({ api, id, onError, go }: Props) {
     titleRef.current = d.title;
     version.current = d.version;
     dirty.current = false;
+    past.current = [];
+    future.current = [];
+    lastEdit.current = null;
+    setSteps((n) => n + 1);
     setStatus("saved");
     setConflict(null);
     setCurrent((c) => Math.min(c, Math.max(0, d.deck.slides.length - 1)));
@@ -185,19 +205,71 @@ export function EditorView({ api, id, onError, go }: Props) {
     [api, id, show],
   );
 
-  function update(fn: (d: Deck) => Deck) {
+  /** Keep the state before an edit for undo; edits with the same key in a row are one step. */
+  function remember(key?: string) {
+    const now = Date.now();
+    const last = lastEdit.current;
+    if (key && last?.key === key && now - last.at < MERGE_MS) {
+      last.at = now;
+      return;
+    }
+    past.current.push({ deck: deckRef.current!, title: titleRef.current, current: currentRef.current });
+    if (past.current.length > HISTORY) past.current.shift();
+    future.current = [];
+    lastEdit.current = key ? { key, at: now } : null;
+    setSteps((n) => n + 1);
+  }
+
+  function restore(from: React.MutableRefObject<Snapshot[]>, to: React.MutableRefObject<Snapshot[]>) {
+    const snap = from.current.pop();
+    if (!snap || viewOnly.current) return;
+    to.current.push({ deck: deckRef.current!, title: titleRef.current, current: currentRef.current });
+    deckRef.current = snap.deck;
+    titleRef.current = snap.title;
+    setDeck(snap.deck);
+    setTitle(snap.title);
+    setCurrent(Math.min(snap.current, snap.deck.slides.length - 1));
+    setSelected([]);
+    lastEdit.current = null;
+    setSteps((n) => n + 1);
+    changed();
+  }
+  const undo = () => restore(past, future);
+  const redo = () => restore(future, past);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || presenting !== null) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) redo();
+      else undo();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  function update(fn: (d: Deck) => Deck, key?: string) {
+    if (!viewOnly.current) remember(key);
     const next = fn(deckRef.current!);
     deckRef.current = next;
     setDeck(next);
     changed();
   }
 
-  function setSlide(i: number, patch: Partial<Slide>) {
-    update((d) => ({ ...d, slides: d.slides.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  function setSlide(i: number, patch: Partial<Slide>, key?: string) {
+    update((d) => ({ ...d, slides: d.slides.map((s, j) => (j === i ? { ...s, ...patch } : s)) }), key);
   }
 
-  function setElements(i: number, elements: SlideElement[]) {
-    setSlide(i, { elements });
+  function setElements(i: number, elements: SlideElement[], key?: string) {
+    setSlide(i, { elements }, key && `${deckRef.current!.slides[i]?.id}-${key}`);
+  }
+
+  function setLook(look: Partial<Look>, key?: string) {
+    update((d) => ({ ...d, ...look }), key && `look-${key}`);
   }
 
   function replaceSlide(i: number, next: Slide) {
@@ -227,7 +299,7 @@ export function EditorView({ api, id, onError, go }: Props) {
         title: words[0]?.text?.split("\n")[0] ?? "",
         body: words.slice(1).map((e) => e.text).join("\n"),
       });
-      setSelected(null);
+      setSelected([]);
       return;
     }
     setSlide(i, { layout });
@@ -303,7 +375,7 @@ export function EditorView({ api, id, onError, go }: Props) {
         const els = s.elements ?? [];
         const el = newElement("image", els.length, { src, w, h, x: Math.round((1280 - w) / 2), y: Math.round((720 - h) / 2) });
         setElements(at, [...els, el]);
-        setSelected(el.id);
+        setSelected([el.id]);
       } else setSlide(at, s.layout === "image" ? { image: src } : { layout: "image", image: src });
       setNotice("");
     } catch (e) {
@@ -352,6 +424,7 @@ export function EditorView({ api, id, onError, go }: Props) {
           value={title}
           aria-label="Title"
           onChange={(e) => {
+            if (!viewOnly.current) remember("title");
             setTitle(e.target.value);
             titleRef.current = e.target.value;
             changed();
@@ -361,13 +434,7 @@ export function EditorView({ api, id, onError, go }: Props) {
           {STATUS[status]}
         </span>
         <span className="head-actions">
-          <div className="segmented" role="group" aria-label="Slide theme">
-            {(["dark", "light"] as const).map((t) => (
-              <button key={t} className={deck.theme === t ? "active" : ""} onClick={() => update((d) => ({ ...d, theme: t }))}>
-                {t === "dark" ? "Dark" : "Light"}
-              </button>
-            ))}
-          </div>
+          <ThemeMenu look={deck} onChange={setLook} />
           {doc?.role === "viewer" && <span className="chip-view">View only</span>}
           {accounts && (
             <ShareButton
@@ -429,12 +496,12 @@ export function EditorView({ api, id, onError, go }: Props) {
                 className="rail-thumb"
                 onClick={() => {
                   setCurrent(i);
-                  setSelected(null);
+                  setSelected([]);
                 }}
                 aria-label={`Slide ${i + 1}: ${s.title || s.quote || LAYOUT_NAMES[s.layout]}`}
               >
                 <SlideFrame>
-                  <SlideView slide={s} theme={deck.theme} />
+                  <SlideView slide={s} look={deck} />
                 </SlideFrame>
               </button>
             </li>
@@ -470,6 +537,14 @@ export function EditorView({ api, id, onError, go }: Props) {
             </select>
             <span className="muted small">
               Slide {current + 1} of {deck.slides.length}
+            </span>
+            <span className="tool-group">
+              <button className="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!past.current.length} onClick={undo}>
+                <Icon name="undo" />
+              </button>
+              <button className="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!future.current.length} onClick={redo}>
+                <Icon name="redo" />
+              </button>
             </span>
             <span className="tool-group">
               <button className="tool" title="Move up" aria-label="Move slide up" disabled={current === 0} onClick={() => move(current, current - 1)}>
@@ -522,7 +597,7 @@ export function EditorView({ api, id, onError, go }: Props) {
               slide={slide}
               selected={selected}
               onSelect={setSelected}
-              onChange={(els) => setElements(current, els)}
+              onChange={((els, key) => setElements(current, els, key)) as ChangeElements}
               onAddImage={() => picker.current?.click()}
             />
           )}
@@ -532,18 +607,18 @@ export function EditorView({ api, id, onError, go }: Props) {
                 <FreeCanvas
                   key={slide.id}
                   slide={slide}
-                  theme={deck.theme}
+                  look={deck}
                   selected={selected}
                   onSelect={setSelected}
-                  onChange={(els) => setElements(current, els)}
+                  onChange={(els, key) => setElements(current, els, key)}
                 />
               ) : (
               <SlideView
                 key={slide.id}
                 slide={slide}
-                theme={deck.theme}
+                look={deck}
                 edit={{
-                  onChange: (field: TextField, value: string) => setSlide(current, { [field]: value }),
+                  onChange: (field: TextField, value: string) => setSlide(current, { [field]: value }, `${slide.id}-${field}`),
                   onPickImage: () => picker.current?.click(),
                 }}
               />
@@ -555,7 +630,7 @@ export function EditorView({ api, id, onError, go }: Props) {
             <textarea
               value={slide.notes ?? ""}
               placeholder="What to say on this slide (only you see these)"
-              onChange={(e) => setSlide(current, { notes: e.target.value })}
+              onChange={(e) => setSlide(current, { notes: e.target.value }, `${slide.id}-notes`)}
             />
           </label>
         </main>
@@ -575,12 +650,12 @@ export function EditorView({ api, id, onError, go }: Props) {
       <div className="print-deck" aria-hidden>
         {deck.slides.map((s) => (
           <div key={s.id} className="print-page">
-            <SlideView slide={s} theme={deck.theme} />
+            <SlideView slide={s} look={deck} />
           </div>
         ))}
       </div>
 
-      {proposal && <ProposalDialog proposal={proposal} theme={deck.theme} onAccept={() => acceptProposal(proposal)} onClose={() => setProposal(null)} />}
+      {proposal && <ProposalDialog proposal={proposal} look={deck} onAccept={() => acceptProposal(proposal)} onClose={() => setProposal(null)} />}
       {presenting !== null && <Present deck={deck} start={presenting} onClose={endPresenting} />}
     </div>
   );

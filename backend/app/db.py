@@ -102,7 +102,7 @@ class Database:
         return [dict(r) for r in rows]
 
     def first_slides(self, ids: list[str]) -> dict[str, dict]:
-        """Each deck's theme and first slide, for thumbnails in the list."""
+        """Each deck's theme, style and first slide, for thumbnails in the list."""
         if not ids:
             return {}
         marks = ",".join("?" * len(ids))
@@ -116,6 +116,7 @@ class Database:
             slides = deck.get("slides") or []
             out[r["id"]] = {
                 "theme": deck.get("theme", "dark"),
+                **({"style": deck["style"]} if deck.get("style") else {}),
                 "slide": slides[0] if slides else None,
             }
         return out

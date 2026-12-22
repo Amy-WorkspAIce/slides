@@ -22,27 +22,37 @@ from app.service import Decks
 INSTRUCTIONS = (
     "The user's presentations (slide decks). A deck is a list of slides; each slide has a "
     "layout and the text that layout shows: title (title, subtitle), section (title, "
-    "subtitle), bullets (title, body), two_column (title, left, right), image (title, image, "
-    "caption) and quote (quote, attribution). Body text is Markdown bullets (- point, "
+    "subtitle), bullets (title, body), two_column (title, left, right), comparison (title, "
+    "left_title, left, right_title, right), image (title, image, caption), image_text (title, "
+    "body, image), stat (title is one big number, subtitle says what it means) and quote "
+    "(quote, attribution). Body text is Markdown bullets (- point, "
     "indent two spaces for sub-points) with **bold** and *italic*. Every slide can have "
     "speaker notes. Read a deck with read_deck, build one with create_deck, and change it "
     "slide by slide (slides are numbered from 1). Put charts on slides with add_chart_slide "
     "(give the numbers; it draws them), boxes-and-arrows diagrams with add_diagram_slide "
     "(Mermaid source) and pictures with add_image_slide. Keep slides short: "
     "a title and 3-6 bullets, with detail in the notes. For a custom arrangement, use the free "
-    "layout: positioned text boxes, images and shapes (add_element; x, y, w, h in a 1280 x 720 "
-    "slide). Adding an element to a layout slide turns it into a free slide, keeping its text "
-    "where it was. Prefer layouts unless asked for a specific arrangement."
+    "layout: positioned text boxes, images, shapes and lines or arrows (add_element; x, y, w, h "
+    "in a 1280 x 720 slide), lined up or grouped with arrange_elements. Adding an element to a "
+    "layout slide turns it into a free slide, keeping its text where it was. Prefer layouts "
+    "unless asked for a specific arrangement. A deck's look is a theme ("
+    + ", ".join(model.THEMES)
+    + ") plus optional custom colors and heading/body fonts (set_deck_theme)."
 )
 
 DECK = {"type": "string", "description": "The deck's id or exact title"}
 NUMBER = {"type": "integer", "minimum": 1, "description": "Slide number (1 is the first)"}
 TEXT = {
     "title": {"type": "string"},
-    "subtitle": {"type": "string", "description": "title and section layouts"},
-    "body": {"type": "string", "description": "bullets layout: Markdown, one '- ' point per line"},
-    "left": {"type": "string", "description": "two_column layout: Markdown"},
-    "right": {"type": "string", "description": "two_column layout: Markdown"},
+    "subtitle": {"type": "string", "description": "title, section and stat layouts"},
+    "body": {
+        "type": "string",
+        "description": "bullets and image_text layouts: Markdown, one '- ' point per line",
+    },
+    "left": {"type": "string", "description": "two_column and comparison layouts: Markdown"},
+    "right": {"type": "string", "description": "two_column and comparison layouts: Markdown"},
+    "left_title": {"type": "string", "description": "comparison layout: the left heading"},
+    "right_title": {"type": "string", "description": "comparison layout: the right heading"},
     "caption": {"type": "string", "description": "image layout: a line under the image"},
     "quote": {"type": "string", "description": "quote layout"},
     "attribution": {"type": "string", "description": "quote layout: who said it"},
@@ -75,6 +85,28 @@ ELEMENT = {
         "enum": list(model.FILLS),
         "description": "Shape fill from the theme",
     },
+    "font": {
+        "type": "string",
+        "enum": list(model.FONT_ROLES),
+        "description": "Text in the deck's heading or body font",
+    },
+    "x1": {"type": "number", "description": "line: start x"},
+    "y1": {"type": "number", "description": "line: start y"},
+    "x2": {"type": "number", "description": "line: end x"},
+    "y2": {"type": "number", "description": "line: end y"},
+    "stroke": {
+        "type": "string",
+        "enum": list(model.STROKES),
+        "description": "line color, or a shape's outline (none: no outline)",
+    },
+    "width": {"type": "integer", "description": "line or outline width in px (1-24)"},
+    "dash": {"type": "string", "enum": list(model.DASHES)},
+    "start": {
+        "type": "string",
+        "enum": list(model.ENDS),
+        "description": "line: what its start looks like",
+    },
+    "end": {"type": "string", "enum": list(model.ENDS), "description": "line: arrow for an arrow"},
 }
 POSITION = {
     "type": "integer",
@@ -345,12 +377,36 @@ def tools(
 
     async def set_theme(args: dict) -> str:
         row = get(args)
-        theme = str(args.get("theme") or "")
+        deck = dict(row["deck"])
+        theme = str(args.get("theme") or deck.get("theme") or "dark")
         if theme not in model.THEMES:
             raise ToolFailed(f"Use one of: {', '.join(model.THEMES)}.")
+        deck["theme"] = theme
+        style = dict(deck.get("style") or {})
+        if args.get("reset_colors"):
+            style.pop("colors", None)
+        colors = args.get("colors")
+        if isinstance(colors, dict) and colors:
+            bad = [k for k, v in colors.items() if k not in model.ROLES or not model.HEX.match(
+                str(v or ""))]  # fmt: skip
+            if bad:
+                raise ToolFailed(
+                    f"Colors are {', '.join(model.ROLES)}, each a hex color like #1A2B3C "
+                    f"(not usable: {', '.join(bad)})."
+                )
+            style["colors"] = {**(style.get("colors") or {}), **colors}
+        for key in ("heading_font", "body_font"):
+            if args.get(key):
+                if args[key] not in model.FONTS:
+                    raise ToolFailed(f"Fonts are: {', '.join(model.FONTS)}.")
+                style[key] = args[key]
+        deck["style"] = model.clean_style(style)
         title = str(args.get("title") or "").strip() or None
-        deck = row["deck"] | {"theme": theme}
-        return change(row, deck, f"Theme is {theme}." + (" Renamed it." if title else ""), title)
+        look = model.palette(deck)
+        note = f"Theme is {theme}."
+        if model.contrast(look["ink"], look["bg"]) < 4.5:
+            note += " Careful: text and background are close in color, so text is hard to read."
+        return change(row, deck, note + (" Renamed it." if title else ""), title)
 
     def free_slide(row: dict, args: dict) -> tuple[int, dict, bool]:
         i = slide_index(row, args)
@@ -369,17 +425,30 @@ def tools(
             f'No element "{eid}" on that slide. Its elements: {ids} (read_deck shows them).'
         )
 
-    STYLE_KEYS = ("size", "bold", "italic", "align", "valign", "color", "fill")
+    STYLE_KEYS = ("size", "bold", "italic", "align", "valign", "color", "fill", "font", "stroke",
+                  "width", "dash", "start", "end")  # fmt: skip
 
     def element_from(args: dict, base: dict | None = None) -> dict:
         el = dict(base or {})
         for k in ("kind", "x", "y", "w", "h", "text", "shape"):
             if args.get(k) is not None:
                 el[k] = args[k]
+        ends = ("x1", "y1", "x2", "y2")
+        if el.get("kind") == "line" and any(args.get(k) is not None for k in ends):
+            if base and base.get("kind") == "line":
+                now = model.line_ends(base)
+            else:
+                now = (el.get("x", 80), el.get("y", 80), el.get("x", 80) + el.get("w", 400),
+                       el.get("y", 80) + el.get("h", 0))  # fmt: skip
+            x1, y1, x2, y2 = (args[k] if args.get(k) is not None else v
+                              for k, v in zip(ends, now, strict=True))  # fmt: skip
+            el.update(model.line_box(x1, y1, x2, y2))
         style = dict(el.get("style") or {})
         for k in STYLE_KEYS:
             if args.get(k) is not None:
                 style[k] = args[k]
+        if style.get("stroke") == "none":
+            style.pop("stroke")
         el["style"] = style
         return el
 
@@ -427,6 +496,25 @@ def tools(
         deck = row["deck"]
         deck["slides"][i] = strict({**slide, "elements": elements})
         return change(row, deck, f"Updated element {elements[j]['id']} on slide {i + 1}.")
+
+    async def arrange_elements(args: dict) -> str:
+        row = get(args)
+        i = slide_index(row, args)
+        slide = row["deck"]["slides"][i]
+        if slide["layout"] != "free":
+            raise ToolFailed(
+                f"Slide {i + 1} uses the {slide['layout']} layout, which arranges itself; add an "
+                "element to it first to make it a free slide."
+            )
+        ids = [str(x) for x in args.get("elements") or []]
+        try:
+            elements = model.arrange(slide["elements"], ids, str(args.get("action") or ""))
+        except model.DeckError as exc:
+            raise ToolFailed(str(exc)) from exc
+        deck = row["deck"]
+        deck["slides"][i] = strict({**slide, "elements": elements})
+        what = str(args["action"]).replace("_", " ")
+        return change(row, deck, f"Did {what} on {len(ids)} element(s) on slide {i + 1}.")
 
     async def delete_element(args: dict) -> str:
         row = get(args)
@@ -601,32 +689,44 @@ def tools(
         ),
         McpTool(
             "set_deck_theme",
-            "Change theme or title",
-            "Switch a deck between the dark and light theme, and optionally rename it.",
+            "Change the deck's look or title",
+            "Change a deck's theme (a color set), its custom colors (hex per role: bg, ink for "
+            "text, muted, accent, accent2) and its heading and body fonts, and optionally rename "
+            "it. Give only what changes. Fonts: amy (the suite's), arial, calibri, verdana, "
+            "trebuchet, georgia, times, courier; all but amy look the same in PowerPoint.",
             set_theme,
             {
                 "deck": DECK,
                 "theme": {"type": "string", "enum": list(model.THEMES)},
+                "colors": {
+                    "type": "object",
+                    "properties": {r: {"type": "string"} for r in model.ROLES},
+                    "description": 'Hex colors to override, like {"accent": "#E4572E"}',
+                },
+                "reset_colors": {"type": "boolean", "description": "Go back to the theme's colors"},
+                "heading_font": {"type": "string", "enum": list(model.FONTS)},
+                "body_font": {"type": "string", "enum": list(model.FONTS)},
                 "title": {"type": "string", "description": "A new title (optional)"},
             },  # fmt: skip
-            ["deck", "theme"],
+            ["deck"],
         ),
         McpTool(
             "add_element",
-            "Add a text box, shape or diagram",
-            "Put a positioned text box, shape (rect, ellipse) or diagram on a slide. The slide is "
-            "1280 wide and 720 tall, (0, 0) is the top left; keep 60-80 px margins. Text is "
-            "Markdown ('- ' bullets, **bold**); a diagram's text is Mermaid source. A layout "
-            "slide becomes a free slide, keeping its text in place. Pictures go on slides with "
-            "add_image_slide.",
+            "Add a text box, shape, line or diagram",
+            "Put a positioned text box, shape (rect, rounded, ellipse), line or diagram on a "
+            "slide. The slide is 1280 wide and 720 tall, (0, 0) is the top left; keep 60-80 px "
+            "margins. Text is Markdown ('- ' bullets, **bold**); a diagram's text is Mermaid "
+            "source. A line goes from (x1, y1) to (x2, y2) (give those instead of x, y, w, h); "
+            'end "arrow" makes it an arrow. A layout slide becomes a free slide, keeping its '
+            "text in place. Pictures go on slides with add_image_slide.",
             add_element,
             {
                 "deck": DECK,
                 "slide_number": NUMBER,
                 **ELEMENT,
-                "kind": {"type": "string", "enum": ["text", "shape", "diagram"]},
+                "kind": {"type": "string", "enum": ["text", "shape", "diagram", "line"]},
             },
-            ["deck", "slide_number", "kind", "x", "y", "w", "h"],
+            ["deck", "slide_number", "kind"],
         ),
         McpTool(
             "update_element",
@@ -643,6 +743,22 @@ def tools(
                 "to_back": {"type": "boolean"},
             },  # fmt: skip
             ["deck", "slide_number", "element"],
+        ),
+        McpTool(
+            "arrange_elements",
+            "Line up or group elements",
+            "Arrange elements on a free slide: align them (one element aligns to the slide, "
+            "several to the box around them), spread three or more out evenly "
+            "(distribute_horizontally / distribute_vertically), or group them so they move as "
+            "one (and ungroup). read_deck lists element ids and groups.",
+            arrange_elements,
+            {
+                "deck": DECK,
+                "slide_number": NUMBER,
+                "elements": {"type": "array", "items": {"type": "string"}},
+                "action": {"type": "string", "enum": list(model.ARRANGE)},
+            },
+            ["deck", "slide_number", "elements", "action"],
         ),
         McpTool(
             "delete_element",

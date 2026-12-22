@@ -2,8 +2,10 @@
 
 Each slide becomes a layout slide when it clearly is one (a title slide, a title with bullets,
 a title with one picture), so it stays easy to edit and for Amy to read. Anything else keeps
-its shapes where they were, as a free slide, scaled into the 1280 x 720 space. Text keeps its
-bullet levels, pictures are stored like uploads, and speaker notes come along.
+its shapes where they were, as a free slide, scaled into the 1280 x 720 space: groups stay
+groups, connectors become lines (with their arrowheads). Text keeps its bullet levels, pictures
+are stored like uploads, speaker notes come along, and the file's theme fonts become the deck's
+heading and body fonts when Slides has them.
 """
 
 import io
@@ -11,7 +13,9 @@ import re
 
 from amy_common.images import ImageError, Images
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE, PP_PLACEHOLDER
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml.ns import qn
 from pptx.util import Emu
 
 from app import deck as model
@@ -66,6 +70,83 @@ def _font_px(shape, sx: float) -> int:
     return 28
 
 
+def _theme_fonts(prs) -> dict:
+    """The file's theme fonts as deck style: {"heading_font": key, "body_font": key} for those
+    Slides offers (Calibri, Georgia...)."""
+    by_name = {v: k for k, v in model.FONTS.items() if k != "amy"}
+    try:
+        theme = prs.slide_master.part.part_related_by(RT.THEME)
+        from lxml import etree
+
+        root = etree.fromstring(theme.blob)
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for tag, key in (("a:majorFont", "heading_font"), ("a:minorFont", "body_font")):
+        latin = root.find(f".//{qn(tag)}/{qn('a:latin')}")
+        name = latin.get("typeface") if latin is not None else None
+        if name in by_name:
+            out[key] = by_name[name]
+    return out
+
+
+def _flatten(shapes, place, group: str | None = None):
+    """Every shape on a slide with its box in slide EMU and the group it belongs to (nested
+    groups count as their outermost group): (shape, (x, y, w, h), place, group)."""
+    for shape in shapes:
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            xfrm = shape._element.grpSpPr.find(qn("a:xfrm"))
+            off, ext = xfrm.find(qn("a:off")), xfrm.find(qn("a:ext"))
+            ch_off, ch_ext = xfrm.find(qn("a:chOff")), xfrm.find(qn("a:chExt"))
+            if None in (off, ext, ch_off, ch_ext):
+                continue
+            ox, oy = int(off.get("x")), int(off.get("y"))
+            kx = int(ext.get("cx")) / max(1, int(ch_ext.get("cx")))
+            ky = int(ext.get("cy")) / max(1, int(ch_ext.get("cy")))
+            cx, cy = int(ch_off.get("x")), int(ch_off.get("y"))
+
+            def inner(x, y, w, h, ox=ox, oy=oy, kx=kx, ky=ky, cx=cx, cy=cy):
+                return place(ox + (x - cx) * kx, oy + (y - cy) * ky, w * kx, h * ky)
+
+            yield from _flatten(shape.shapes, inner, group or model.new_id())
+            continue
+        yield shape, place, group
+
+
+def _auto_shape(shape) -> str:
+    try:
+        kind = shape.auto_shape_type
+    except (ValueError, NotImplementedError):
+        return "rect"
+    if kind == MSO_SHAPE.OVAL:
+        return "ellipse"
+    if kind in (MSO_SHAPE.ROUNDED_RECTANGLE, MSO_SHAPE.ROUND_2_SAME_RECTANGLE):
+        return "rounded"
+    return "rect"
+
+
+def _line_style(shape, sx: float) -> dict:
+    """A connector's width, dash and arrowheads as line style (its color becomes the theme's
+    text color: the deck's colors are the theme's)."""
+    style: dict = {"stroke": "ink"}
+    ln = shape._element.spPr.find(qn("a:ln"))
+    if ln is None:
+        return style
+    if ln.get("w"):
+        style["width"] = max(1, round(int(ln.get("w")) / 9525 * sx))
+    dash = ln.find(qn("a:prstDash"))
+    if dash is not None and dash.get("val") not in (None, "solid"):
+        style["dash"] = "dot" if "dot" in dash.get("val", "").lower() else "dash"
+    for tag, key in (("a:headEnd", "start"), ("a:tailEnd", "end")):
+        end = ln.find(qn(tag))
+        kind = end.get("type") if end is not None else None
+        if kind in ("triangle", "arrow", "stealth"):
+            style[key] = "arrow"
+        elif kind in ("oval", "diamond"):
+            style[key] = "dot"
+    return style
+
+
 def _store(shape, images: Images) -> str | None:
     try:
         return images.save(shape.image.blob)
@@ -95,7 +176,7 @@ def import_pptx(name: str, data: bytes, images: Images) -> tuple[str, dict]:
             or model.slide_label(first)
             or re.sub(r"\.pptx$", "", name, flags=re.I)
         )
-    deck = model.clean_deck({"theme": "light", "slides": slides})
+    deck = model.clean_deck({"theme": "light", "style": _theme_fonts(prs), "slides": slides})
     return title.strip()[:300] or "Imported", deck
 
 
@@ -115,7 +196,8 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
             ptype == PP_PLACEHOLDER.PICTURE and hasattr(shape, "image")
         ):
             pictures.append(shape)
-        elif shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE:
+        elif shape.shape_type in (MSO_SHAPE_TYPE.AUTO_SHAPE, MSO_SHAPE_TYPE.GROUP,
+                                  MSO_SHAPE_TYPE.LINE):  # fmt: skip
             others.append(shape)
         elif shape.has_text_frame and shape.text_frame.text.strip():
             bodies.append(shape)
@@ -147,19 +229,25 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
 
     els = []
 
-    def geo(shape) -> dict:
-        return {
-            "x": Emu(shape.left or 0).inches * 96 * sx,
-            "y": Emu(shape.top or 0).inches * 96 * sy,
-            "w": Emu(shape.width or 0).inches * 96 * sx,
-            "h": Emu(shape.height or 0).inches * 96 * sy,
-        }
+    def slide_px(x, y, w, h) -> dict:
+        k = 96 / 914400
+        return {"x": x * k * sx, "y": y * k * sy, "w": w * k * sx, "h": h * k * sy}
 
-    for shape in src.shapes:
+    for shape, place, group in _flatten(src.shapes, slide_px):
         ptype = _placeholder_type(shape)
         if ptype in IGNORED:
             continue
-        if shape in pictures:
+        start = len(els)
+
+        def geo(shape, place=place) -> dict:
+            return place(shape.left or 0, shape.top or 0, shape.width or 0, shape.height or 0)
+
+        if shape.shape_type == MSO_SHAPE_TYPE.LINE and hasattr(shape, "begin_x"):
+            a = place(shape.begin_x, shape.begin_y, 0, 0)
+            b = place(shape.end_x, shape.end_y, 0, 0)
+            els.append({"kind": "line", **model.line_box(a["x"], a["y"], b["x"], b["y"]),
+                        "style": _line_style(shape, sx)})  # fmt: skip
+        elif shape in pictures or (group and shape.shape_type == MSO_SHAPE_TYPE.PICTURE):
             path = _store(shape, images)
             if path:
                 els.append({"kind": "image", "src": path, **geo(shape)})
@@ -171,13 +259,19 @@ def _slide(src, images: Images, sx: float, sy: float) -> dict:
             els.append({"kind": "text", "text": _body(shape, bullets), **geo(shape),
                         "style": {"size": _font_px(shape, sx),
                                   "color": "muted" if shape is subtitle else "ink"}})  # fmt: skip
-        elif shape in others:
-            oval = "OVAL" in str(getattr(shape, "auto_shape_type", "")).upper()
+        elif shape in others or (group and shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE):
+            kind = _auto_shape(shape)
             text = shape.text_frame.text.strip() if shape.has_text_frame else ""
-            els.append({"kind": "shape", "shape": "ellipse" if oval else "rect", **geo(shape),
+            els.append({"kind": "shape", "shape": kind, **geo(shape),
                         **({"text": text} if text else {}),
                         "style": {"fill": "accent", "align": "center", "valign": "middle",
                                   "size": _font_px(shape, sx) if text else 24}})  # fmt: skip
+        elif group and shape.has_text_frame and shape.text_frame.text.strip():
+            els.append({"kind": "text", "text": _body(shape, False), **geo(shape),
+                        "style": {"size": _font_px(shape, sx)}})  # fmt: skip
+        for el in els[start:]:
+            if group:
+                el["group"] = group
     for i, el in enumerate(els):
         el["z"] = i
     return {**base, "layout": "free", "elements": els[: model.MAX_ELEMENTS]}

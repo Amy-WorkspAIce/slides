@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import type { Api, Deck, RewriteMode, Slide, Theme } from "./api";
+import { THEMES, type Api, type Deck, type Look, type RewriteMode, type Slide, type Theme } from "./api";
+import { THEME_NAMES } from "./look";
 import { Icon } from "@amy-workspaice/suite/icons";
 import { SlideFrame, SlideView } from "./slide";
 import { promptDialog } from "@amy-workspaice/suite/dialog";
@@ -92,18 +93,18 @@ export function AiMenu({
   );
 }
 
-function Thumb({ slide, theme }: { slide: Slide; theme: Theme }) {
+function Thumb({ slide, look }: { slide: Slide; look: Look }) {
   return (
     <div className="ai-thumb">
       <SlideFrame>
-        <SlideView slide={slide} theme={theme} />
+        <SlideView slide={slide} look={look} />
       </SlideFrame>
     </div>
   );
 }
 
 /** A proposal side by side with what it replaces; Accept applies it. */
-export function ProposalDialog({ proposal, theme, onAccept, onClose }: { proposal: Proposal; theme: Theme; onAccept: () => void; onClose: () => void }) {
+export function ProposalDialog({ proposal, look, onAccept, onClose }: { proposal: Proposal; look: Look; onAccept: () => void; onClose: () => void }) {
   return (
     <div className="dialog-scrim" onClick={onClose}>
       <div className="dialog wide" role="dialog" aria-label="AI suggestion" onClick={(e) => e.stopPropagation()}>
@@ -112,18 +113,18 @@ export function ProposalDialog({ proposal, theme, onAccept, onClose }: { proposa
           <div className="ai-compare">
             <figure>
               <figcaption className="label">Now</figcaption>
-              <Thumb slide={proposal.before} theme={theme} />
+              <Thumb slide={proposal.before} look={look} />
             </figure>
             <figure>
               <figcaption className="label">Suggested</figcaption>
-              <Thumb slide={proposal.after} theme={theme} />
+              <Thumb slide={proposal.after} look={look} />
             </figure>
           </div>
         )}
         {proposal.kind === "split" && (
           <div className="ai-grid">
             {proposal.slides.map((s) => (
-              <Thumb key={s.id} slide={s} theme={theme} />
+              <Thumb key={s.id} slide={s} look={look} />
             ))}
           </div>
         )}
@@ -191,13 +192,16 @@ export function DraftDialog({ api, onCreate, onClose, onError }: { api: Api; onC
                 <span className="field-label">About how many slides</span>
                 <input type="number" min={2} max={30} value={count} onChange={(e) => setCount(Math.max(2, Math.min(30, Number(e.target.value) || 8)))} />
               </label>
-              <div className="segmented" role="group" aria-label="Theme">
-                {(["dark", "light"] as const).map((t) => (
-                  <button key={t} className={theme === t ? "active" : ""} onClick={() => setTheme(t)}>
-                    {t === "dark" ? "Dark" : "Light"}
-                  </button>
-                ))}
-              </div>
+              <label className="field">
+                <span className="field-label">Theme</span>
+                <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+                  {THEMES.map((t) => (
+                    <option key={t} value={t}>
+                      {THEME_NAMES[t]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="dialog-actions">
               <button className="secondary" onClick={onClose}>
@@ -215,7 +219,7 @@ export function DraftDialog({ api, onCreate, onClose, onError }: { api: Api; onC
             </p>
             <div className="ai-grid">
               {draft.deck.slides.map((s) => (
-                <Thumb key={s.id} slide={s} theme={draft.deck.theme} />
+                <Thumb key={s.id} slide={s} look={draft.deck} />
               ))}
             </div>
             <div className="dialog-actions">

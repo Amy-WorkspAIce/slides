@@ -66,7 +66,7 @@ export function Revisions({ api, id, version, onRestored, onClose, onError }: Pr
             {open.deck.slides.map((s) => (
               <li key={s.id}>
                 <SlideFrame>
-                  <SlideView slide={s} theme={open.deck.theme} />
+                  <SlideView slide={s} look={open.deck} />
                 </SlideFrame>
               </li>
             ))}

@@ -1,6 +1,8 @@
 import { Diagram } from "@amy-workspaice/suite/diagram";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Slide, SlideElement, TextField, Theme } from "./api";
+import type { Look, Slide, SlideElement, TextField } from "./api";
+import { lineEnds } from "./arrange";
+import { lookVars } from "./look";
 
 /** Slides are drawn at 1280 x 720 and scaled to fit; the backend's .pptx export uses the same
  * measurements (app/export.py GEOMETRY), so what you see is what PowerPoint gets. */
@@ -113,19 +115,31 @@ const PLACEHOLDER: Partial<Record<TextField, string>> = {
   body: "- Click to add points\n- One per line",
   left: "- Left column",
   right: "- Right column",
+  left_title: "Left heading",
+  right_title: "Right heading",
   caption: "Add a caption",
   quote: "Click to add a quote",
   attribution: "Who said it",
 };
 
-/** A slide, drawn as it's presented. With ``edit``, clicking a text area edits it in place. */
-export function SlideView({ slide, theme, edit }: { slide: Slide; theme: Theme; edit?: Edit }) {
+/** A slide, drawn as it's presented in its deck's look. With ``edit``, clicking a text area
+ * edits it in place. */
+export function SlideView({ slide, look, edit }: { slide: Slide; look: Look; edit?: Edit }) {
   const field = (name: TextField, cls: string, rich = false) => (
     <Field key={name} name={name} cls={cls} rich={rich} value={slide[name] ?? ""} edit={edit} />
   );
   const L = slide.layout;
+  const picture = (cls: string) => (
+    <div className={`s-image ${cls}`} onClick={edit?.onPickImage}>
+      {slide.image ? (
+        <img src={slide.image} alt={slide.title || slide.caption || ""} draggable={false} />
+      ) : (
+        <span className="s-empty">{edit ? "Click to add an image, or paste or drop one" : ""}</span>
+      )}
+    </div>
+  );
   return (
-    <div className={`slide theme-${theme} layout-${L}`}>
+    <div className={`slide theme-${look.theme} layout-${L}`} style={lookVars(look)}>
       {L === "title" && (
         <>
           <div className="s-bar s-bar-title" />
@@ -140,23 +154,26 @@ export function SlideView({ slide, theme, edit }: { slide: Slide; theme: Theme; 
           {field("subtitle", "s-subtitle")}
         </>
       )}
-      {(L === "bullets" || L === "two_column") && (
+      {(L === "bullets" || L === "two_column" || L === "comparison" || L === "image_text") && (
         <>
           {field("title", "s-title")}
           <div className="s-bar s-bar-head" />
-          {L === "bullets" ? field("body", "s-main", true) : [field("left", "s-left", true), field("right", "s-right", true)]}
+          {L === "bullets" && field("body", "s-main", true)}
+          {L === "two_column" && [field("left", "s-left", true), field("right", "s-right", true)]}
+          {L === "comparison" && [field("left_title", "s-col-title s-left-title"), field("left", "s-left", true), field("right_title", "s-col-title s-right-title"), field("right", "s-right", true)]}
+          {L === "image_text" && [field("body", "s-main", true), <span key="pic">{picture("s-side")}</span>]}
+        </>
+      )}
+      {L === "stat" && (
+        <>
+          {field("title", "s-title s-number")}
+          {field("subtitle", "s-subtitle")}
         </>
       )}
       {L === "image" && (
         <>
           {(slide.title || edit) && field("title", "s-title")}
-          <div className={`s-image ${slide.title || edit ? "" : "full"}`} onClick={edit?.onPickImage}>
-            {slide.image ? (
-              <img src={slide.image} alt={slide.title || slide.caption || ""} draggable={false} />
-            ) : (
-              <span className="s-empty">{edit ? "Click to add an image, or paste or drop one" : ""}</span>
-            )}
-          </div>
+          {picture(slide.title || edit ? "" : "full")}
           {(slide.caption || edit) && field("caption", "s-caption")}
         </>
       )}
@@ -219,7 +236,7 @@ const VALIGN = { top: "flex-start", middle: "center", bottom: "flex-end" } as co
 export function elementStyle(el: SlideElement): React.CSSProperties {
   const st = el.style ?? {};
   const base: React.CSSProperties = { left: el.x, top: el.y, width: el.w, height: el.h };
-  if (el.kind === "image") return base;
+  if (el.kind === "image" || el.kind === "line") return base;
   if (el.kind === "diagram") return { ...base, color: "var(--s-ink)" };
   const fill = st.fill ?? "accent";
   return {
@@ -227,17 +244,72 @@ export function elementStyle(el: SlideElement): React.CSSProperties {
     fontSize: st.size ?? 28,
     fontWeight: st.bold ? 700 : undefined,
     fontStyle: st.italic ? "italic" : undefined,
+    fontFamily: st.font === "heading" ? "var(--s-font-heading)" : undefined,
     textAlign: st.align ?? "left",
     justifyContent: VALIGN[st.valign ?? "top"],
     color: `var(--s-${st.color ?? "ink"})`,
     background: el.kind === "shape" ? (fill === "none" ? "transparent" : fill === "surface" ? "var(--s-bg)" : `var(--s-${fill})`) : undefined,
+    boxShadow: el.kind === "shape" && st.stroke ? `inset 0 0 0 ${st.width ?? 2}px var(--s-${st.stroke})` : undefined,
   };
 }
 
-/** One positioned element, drawn as it's presented. */
-export function ElementView({ el, children }: { el: SlideElement; children?: ReactNode }) {
+const DASH = { solid: undefined, dash: (w: number) => `${w * 4} ${w * 3}`, dot: (w: number) => `0.01 ${w * 2.5}` } as const;
+
+/** A line, drawn in SVG across its box. Arrowheads are 4 line-widths long, and the line stops
+ * where the arrowhead starts, as PowerPoint draws them. A wide invisible stroke makes thin
+ * lines easy to click while editing. */
+function LineView({ el, hit }: { el: SlideElement; hit?: boolean }) {
+  const st = el.style ?? {};
+  const w = st.width ?? 3;
+  const [x1, y1, x2, y2] = lineEnds(el).map((v, i) => v - (i % 2 ? el.y : el.x));
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const ux = (x2 - x1) / len;
+  const uy = (y2 - y1) / len;
+  const head = Math.max(10, w * 4);
+  const cut = (end: string | undefined) => (end === "arrow" ? Math.min(head * 0.8, len / 2) : 0);
+  const a = cut(st.start);
+  const b = cut(st.end);
+  const color = `var(--s-${st.stroke ?? "ink"})`;
+  const tip = (px: number, py: number, dx: number, dy: number, kind: string | undefined) => {
+    if (kind === "arrow") {
+      const bx = px - dx * head;
+      const by = py - dy * head;
+      const half = head * 0.45;
+      return <polygon points={`${px},${py} ${bx - dy * half},${by + dx * half} ${bx + dy * half},${by - dx * half}`} fill={color} />;
+    }
+    if (kind === "dot") return <circle cx={px} cy={py} r={Math.max(4, w * 1.6)} fill={color} />;
+    return null;
+  };
+  const dash = st.dash && st.dash !== "solid" ? DASH[st.dash](w) : undefined;
   return (
-    <div className={`s-el s-el-${el.kind} ${el.shape === "ellipse" ? "ellipse" : ""}`} style={elementStyle(el)}>
+    <svg className="s-line-svg" width={Math.max(el.w, 1)} height={Math.max(el.h, 1)} aria-hidden>
+      {hit && <line x1={x1} y1={y1} x2={x2} y2={y2} className="line-hit" strokeWidth={Math.max(16, w + 12)} />}
+      <line
+        x1={x1 + ux * a}
+        y1={y1 + uy * a}
+        x2={x2 - ux * b}
+        y2={y2 - uy * b}
+        stroke={color}
+        strokeWidth={w}
+        strokeDasharray={dash}
+        strokeLinecap={st.dash === "dot" ? "round" : "butt"}
+      />
+      {tip(x1, y1, -ux, -uy, st.start)}
+      {tip(x2, y2, ux, uy, st.end)}
+    </svg>
+  );
+}
+
+/** One positioned element, drawn as it's presented. */
+export function ElementView({ el, hit, children }: { el: SlideElement; hit?: boolean; children?: ReactNode }) {
+  if (el.kind === "line")
+    return (
+      <div className="s-el s-el-line" style={elementStyle(el)}>
+        <LineView el={el} hit={hit} />
+      </div>
+    );
+  return (
+    <div className={`s-el s-el-${el.kind} ${el.shape === "ellipse" || el.shape === "rounded" ? el.shape : ""}`} style={elementStyle(el)}>
       {el.kind === "image" ? (
         el.src ? <img src={el.src} alt="" draggable={false} /> : null
       ) : el.kind === "diagram" ? (

@@ -62,7 +62,7 @@ export function Present({ deck, start, onClose }: { deck: Deck; start: number; o
     >
       {slide && (
         <SlideFrame fit="contain">
-          <SlideView slide={slide} theme={deck.theme} />
+          <SlideView slide={slide} look={deck} />
         </SlideFrame>
       )}
       <div className={`present-bar ${hint ? "show" : ""}`} onClick={(e) => e.stopPropagation()}>

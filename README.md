@@ -8,27 +8,40 @@ kept in the deck's history.
 
 ## Features (v0.2)
 
-- **Layouts**: title, section, title and bullets, two columns, image (with caption), quote.
+- **Layouts**: title, section, title and bullets, two columns, comparison (two headed
+  columns), image (with caption), text and image, big number, quote.
   Text is edited in place on the slide; bullets are written one per line (`- point`, indent
   two spaces for a sub-point) with `**bold**`, `*italic*` and `` `code` ``.
 - **Diagrams (v0.11, AMY-187)**: add a diagram on a free slide (the **Diagram** button) and
   double-click to write its Mermaid source; it's drawn on the slide and when presenting. Amy adds
   one with `add_diagram_slide` (or `add_element` kind `diagram`). PowerPoint export keeps the
   Mermaid source as text, since PowerPoint can't draw Mermaid.
-- **Free layout**: place text boxes, images, rectangles and ellipses anywhere. Drag to move,
+- **Free layout**: place text boxes, images, rectangles, rounded rectangles, ellipses, lines and
+  arrows (solid, dashed or dotted; arrow or dot at either end) anywhere. Shapes can have an
+  outline. Click selects, Shift+click adds, drag on the background selects everything inside;
+  **group** (Ctrl+G) so things move as one, **align** edges or centres and **spread out**
+  evenly (v0.12, AMY-38). Drag to move,
   handles to resize (Shift keeps proportions), guides snap to the slide's edges, centre and
   other elements (Alt to place freely), arrows nudge (Shift: 10 px), double-click to type,
   Ctrl+D duplicates, bring to front / send to back. Any layout slide turns into a free slide
   with its text exactly where it was.
 - **Slides** down the side: add, duplicate, delete, reorder (drag or the arrows).
 - **Images**: toolbar button, paste or drop onto the slide.
-- **Speaker notes** under every slide. **Dark and light** themes.
+- **Undo and redo** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) for every edit in the editor; a drag or
+  typing in one field is one step (v0.12, AMY-38).
+- **Speaker notes** under every slide.
+- **Look** (v0.12, AMY-40): six themes (dark, light, paper, ocean, forest, mono), any of their
+  colors changed, and heading and body fonts (Arial, Calibri, Verdana, Trebuchet MS, Georgia,
+  Times New Roman, Courier New, or Amy's own). It warns when text is hard to read. The export
+  uses the same colors and fonts, and sets them as the file's theme fonts.
 - **Present**: full screen, arrows / space / Page Up and Down / Home / End, click to go on, Esc
   to stop.
-- **Import** PowerPoint (.pptx): titles, bullets with their levels, pictures and speaker notes.
+- **Import** PowerPoint (.pptx): titles, bullets with their levels, pictures, groups, lines and
+  arrows, the theme's fonts, and speaker notes.
   Slides that are clearly a title, bullet or picture slide get that layout; the rest keep their
   shapes where they were, as free slides.
-- **Export** to PowerPoint (.pptx, with notes, images and free-layout positions), or print /
+- **Export** to PowerPoint (.pptx, with notes, images, free-layout positions, groups, lines and
+  arrows; checked in real PowerPoint), or print /
   save as PDF (one slide per page).
 - **AI in the editor** (with an AI Platform connected; pick the model in Settings): **draft a
   deck** from a description, **rewrite a slide** (shorter, punchier, more detail, or your own
@@ -39,8 +52,9 @@ kept in the deck's history.
 - **Amy's tools (MCP)** at `/mcp`: `list_decks`, `read_deck`, `create_deck`, `add_slide`,
   `update_slide`, `move_slide`, `delete_slide`, `add_chart_slide` (bar, line, area, pie,
   scatter... drawn from numbers), `add_image_slide` (from a URL or base64), `add_element`,
-  `update_element`, `delete_element` (text boxes and shapes on free slides, in the 1280 x 720
-  slide space), `set_deck_theme`, `delete_deck` (asks first). `read_deck` lists each free
+  `update_element`, `delete_element` (text boxes, shapes, lines and arrows on free slides, in
+  the 1280 x 720 slide space), `arrange_elements` (align, spread out, group, ungroup),
+  `set_deck_theme` (theme, custom colors, heading and body fonts), `delete_deck` (asks first). `read_deck` lists each free
   slide's elements with their ids and positions.
 
 ## Sharing, phones and customizing (v0.6)
