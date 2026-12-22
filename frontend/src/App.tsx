@@ -6,11 +6,29 @@ import { Icon } from "@amy-workspaice/suite/icons";
 import { DecksView } from "./views/DecksView";
 import { EditorView } from "./views/EditorView";
 import { SettingsView } from "./views/SettingsView";
+import { PresentPage } from "./views/PresentPage";
+import { newSession, presentUrl } from "./present-sync";
 
-export type Route = { view: "decks" } | { view: "trash" } | { view: "deck"; id: string } | { view: "settings" };
+export type Route =
+  | { view: "decks" }
+  | { view: "trash" }
+  | { view: "deck"; id: string }
+  | { view: "settings" }
+  | { view: "present" | "presenter"; id: string; session: string; at: number };
 
 /** Routes are real paths (/d/<id>), so a deck's address can be bookmarked or shared. */
-function parse(path: string): Route {
+function parse(path: string, search = ""): Route {
+  const showing = /^\/d\/([\w-]+)\/(present|presenter)\/?$/.exec(path);
+  if (showing) {
+    const q = new URLSearchParams(search);
+    const s = q.get("s") ?? "";
+    return {
+      view: showing[2] as "present" | "presenter",
+      id: showing[1],
+      session: /^[\w-]{8,64}$/.test(s) ? s : newSession(),
+      at: Math.max(0, (parseInt(q.get("at") ?? "1", 10) || 1) - 1),
+    };
+  }
   const doc = /^\/d\/([\w-]+)/.exec(path);
   if (doc) return { view: "deck", id: doc[1] };
   if (path.startsWith("/trash")) return { view: "trash" };
@@ -19,13 +37,14 @@ function parse(path: string): Route {
 }
 
 function pathOf(r: Route): string {
+  if (r.view === "present" || r.view === "presenter") return presentUrl(r.id, r.view, r.session, r.at);
   return r.view === "deck" ? `/d/${r.id}` : r.view === "decks" ? "/" : `/${r.view}`;
 }
 
 export function App({ signInError = "" }: { signInError?: string }) {
   const [key, setKey] = useState(getApiKey);
   const api = useMemo(() => new Api(key), [key]);
-  const [route, setRoute] = useState<Route>(() => parse(location.pathname));
+  const [route, setRoute] = useState<Route>(() => parse(location.pathname, location.search));
   const [error, setError] = useState(signInError);
   const [version, setVersion] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -35,7 +54,7 @@ export function App({ signInError = "" }: { signInError?: string }) {
       .then((r) => r.json())
       .then((h) => setVersion(h.version ?? ""))
       .catch(() => {});
-    const onPop = () => setRoute(parse(location.pathname));
+    const onPop = () => setRoute(parse(location.pathname, location.search));
     addEventListener("popstate", onPop);
     return () => removeEventListener("popstate", onPop);
   }, []);
@@ -71,6 +90,28 @@ export function App({ signInError = "" }: { signInError?: string }) {
           setKey(k);
         }}
       />
+    );
+  }
+
+  if (route.view === "present" || route.view === "presenter") {
+    return (
+      <>
+        <DialogHost />
+        {error && (
+          <p className="error banner present-error" onClick={() => setError("")}>
+            {error}
+          </p>
+        )}
+        <PresentPage
+          api={api}
+          id={route.id}
+          view={route.view}
+          session={route.session}
+          at={route.at}
+          onError={onError}
+          toDeck={() => go({ view: "deck", id: route.id })}
+        />
+      </>
     );
   }
 

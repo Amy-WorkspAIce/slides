@@ -25,6 +25,7 @@ SCOPES = ScopeMap(
         ("GET /api/system", "files:read"),
         ("GET /api/events", "files:read"),
         ("GET /api/decks*", "files:read"),
+        ("POST /api/decks/*/present", "files:read"),
         ("* /api/decks*", "files:write"),
         ("POST /api/import", "files:write"),
         ("POST /api/images", "files:write"),

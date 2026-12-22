@@ -24,6 +24,7 @@ import { Icon } from "@amy-workspaice/suite/icons";
 import { ShareButton } from "@amy-workspaice/suite/share";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";
+import { newSession, openPresentWindow } from "../present-sync";
 import { Revisions } from "./Revisions";
 import { useFeature } from "@amy-workspaice/suite/theme";
 import { confirmDialog } from "@amy-workspaice/suite/dialog";
@@ -65,6 +66,7 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [deleted, setDeleted] = useState(false);
   const [panel, setPanel] = useState(false);
   const [presenting, setPresenting] = useState<number | null>(null);
+  const [session, setSession] = useState("");
   const drag = useDrag<string>({
     onMove: (id, target) => {
       if (!target) return;
@@ -392,6 +394,17 @@ export function EditorView({ api, id, onError, go }: Props) {
     await save();
   }
 
+  async function presenterView() {
+    const s = newSession();
+    openPresentWindow(id, "present", s, current);
+    try {
+      await save();
+    } catch (e) {
+      onError(e);
+    }
+    go({ view: "presenter", id, session: s, at: current });
+  }
+
   const endPresenting = useCallback((at: number) => {
     setPresenting(null);
     setCurrent(at);
@@ -453,7 +466,20 @@ export function EditorView({ api, id, onError, go }: Props) {
           <button className={`secondary ${panel ? "active" : ""}`} onClick={() => setPanel((p) => !p)} title="Version history">
             <Icon name="history" /> History
           </button>
-          <button className="primary" onClick={() => setPresenting(current)}>
+          <button
+            className="secondary"
+            onClick={() => void presenterView()}
+            title="Present with your notes, a timer and the next slide on this screen; the audience screen opens in its own window"
+          >
+            <Icon name="note" /> Presenter view
+          </button>
+          <button
+            className="primary"
+            onClick={() => {
+              setSession(newSession());
+              setPresenting(current);
+            }}
+          >
             <Icon name="play" /> Present
           </button>
         </span>
@@ -651,12 +677,13 @@ export function EditorView({ api, id, onError, go }: Props) {
         {deck.slides.map((s) => (
           <div key={s.id} className="print-page">
             <SlideView slide={s} look={deck} />
+            {s.notes?.trim() && <div className="print-notes">{s.notes.trim()}</div>}
           </div>
         ))}
       </div>
 
       {proposal && <ProposalDialog proposal={proposal} look={deck} onAccept={() => acceptProposal(proposal)} onClose={() => setProposal(null)} />}
-      {presenting !== null && <Present deck={deck} start={presenting} onClose={endPresenting} />}
+      {presenting !== null && <Present api={api} deckId={id} session={session} deck={deck} start={presenting} onClose={endPresenting} />}
     </div>
   );
 }
@@ -708,6 +735,22 @@ function ExportMenu({ api, id, onError, beforeExport }: { api: Api; id: string; 
         </button>
         <button className="link" onClick={() => void run(() => window.print())}>
           Print or save as PDF
+        </button>
+        <button
+          className="link"
+          onClick={() =>
+            void run(() => {
+              document.body.classList.add("print-with-notes");
+              const done = () => {
+                document.body.classList.remove("print-with-notes");
+                removeEventListener("afterprint", done);
+              };
+              addEventListener("afterprint", done);
+              window.print();
+            })
+          }
+        >
+          Print with speaker notes
         </button>
       </div>
     </details>

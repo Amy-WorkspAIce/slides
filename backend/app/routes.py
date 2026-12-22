@@ -24,7 +24,10 @@ public = APIRouter()
 
 
 def _sharing_guard(request: Request) -> None:
-    """Decks in the path: viewer to read, editor to change (amy_common.sharing)."""
+    """Decks in the path: viewer to read, editor to change (amy_common.sharing). Presenting
+    only reads, so its relay checks viewer itself."""
+    if request.method == "POST" and request.url.path.endswith("/present"):
+        return
     request.app.state.sharing.guard()(request)
 
 
@@ -160,6 +163,28 @@ async def restore_deck(request: Request, deck_id: str) -> dict:
     if not _decks(request).untrash(deck_id):
         raise HTTPException(404, "No such deck in the trash")
     return _get(request, deck_id)
+
+
+class PresentMove(BaseModel):
+    session: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    kind: Literal["state", "hello", "end"] = "state"
+    at: int = Field(0, ge=0, le=10_000)
+    blank: Literal["black", "white"] | None = None
+    sender: str = Field("", max_length=40, pattern=r"^[A-Za-z0-9_-]*$")
+    seq: int = Field(0, ge=0)
+
+
+@router.post("/decks/{deck_id}/present", status_code=204)
+async def present_move(request: Request, deck_id: str, move: PresentMove) -> Response:
+    """Relay a presenting move (next slide, black screen, end) to the deck's other open
+    windows, so a presenter view or a phone used as a remote can drive the audience screen.
+    Anyone who may view the deck may present it; nothing is stored."""
+    _need(request, deck_id, "viewer")
+    _get(request, deck_id)
+    _decks(request).events.publish_deck_only(
+        deck_id, {"type": "present", **move.model_dump(), "by": _by(request)}
+    )
+    return Response(status_code=204)
 
 
 class SlideBody(BaseModel):

@@ -21,6 +21,12 @@ class Events:
                 if not q.full():
                     q.put_nowait({"deck": deck_id, **event})
 
+    def publish_deck_only(self, deck_id: str, event: dict) -> None:
+        """An event for the deck's own followers only (not the deck list): presenting moves."""
+        for q in list(self.queues.get(deck_id, ())):
+            if not q.full():
+                q.put_nowait({"deck": deck_id, **event})
+
     def subscribe(self, channel: str) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=100)
         self.queues[channel].add(q)

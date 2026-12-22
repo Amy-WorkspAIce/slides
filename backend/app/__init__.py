@@ -1,3 +1,3 @@
 """Slides: presentations for Amy-WorkspAIce, that Amy can build and edit."""
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"

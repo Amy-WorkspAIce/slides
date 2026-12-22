@@ -95,6 +95,8 @@ export class Api {
   decks = (q = "", trash = false) =>
     this.request<DeckSummary[]>(`/api/decks?q=${encodeURIComponent(q)}${trash ? "&trash=true" : ""}`);
   deck = (id: string) => this.request<DeckDoc>(`/api/decks/${id}`);
+  present = (id: string, move: PresentMove) =>
+    this.request<void>(`/api/decks/${id}/present`, { method: "POST", body: JSON.stringify(move) });
   create = (title = "Untitled", deck?: Deck) =>
     this.request<DeckDoc>("/api/decks", { method: "POST", body: JSON.stringify({ title, deck }) });
   save = (id: string, patch: { title?: string; deck?: Deck; base_version?: number }) =>
@@ -252,7 +254,12 @@ export type Revision = {
   updated_at: number;
 };
 
-export type ChangeEvent = { type: "created" | "changed" | "deleted"; deck: string; version?: number; by?: string };
+export type Blank = "black" | "white" | null;
+export type PresentKind = "state" | "hello" | "end";
+export type PresentMove = { session: string; kind: PresentKind; at: number; blank: Blank; sender: string; seq: number };
+export type ChangeEvent =
+  | { type: "created" | "changed" | "deleted"; deck: string; version?: number; by?: string }
+  | ({ type: "present"; deck: string; by?: string } & PresentMove);
 
 export function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(5));

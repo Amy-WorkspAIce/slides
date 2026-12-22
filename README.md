@@ -34,8 +34,14 @@ kept in the deck's history.
   colors changed, and heading and body fonts (Arial, Calibri, Verdana, Trebuchet MS, Georgia,
   Times New Roman, Courier New, or Amy's own). It warns when text is hard to read. The export
   uses the same colors and fonts, and sets them as the file's theme fonts.
-- **Present**: full screen, arrows / space / Page Up and Down / Home / End, click to go on, Esc
-  to stop.
+- **Present**: full screen, arrows / space / Page Up and Down (clickers) / Home / End, click to go
+  on, a slide number then Enter to jump, B or . for a black screen, W or , for white, Esc to stop.
+- **Presenter view**: your screen shows the current and next slide, speaker notes (A-/A+ to
+  resize), a timer you can pause and restart, the time, and time on this slide; the audience
+  screen opens in its own window. Press S while presenting to open it. Windows stay in step
+  through the browser and the server, so **Phone remote** gives an address to open on a phone
+  (signed in to Slides) and move the slides from there. Anyone who can view a deck can present it.
+- **Print with speaker notes**: each slide beside its notes, one per page.
 - **Import** PowerPoint (.pptx): titles, bullets with their levels, pictures, groups, lines and
   arrows, the theme's fonts, and speaker notes.
   Slides that are clearly a title, bullet or picture slide get that layout; the rest keep their
