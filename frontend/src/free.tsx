@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { newId, type ElementStyle, type Slide, type SlideElement, type Theme } from "./api";
-import { Icon } from "./icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { ElementView, SLIDE_H, SLIDE_W, elementStyle } from "./slide";
 
 /** Where things snap while dragging: the slide's edges, centre and 80 px margins. */

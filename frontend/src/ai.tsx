@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Api, Deck, RewriteMode, Slide, Theme } from "./api";
-import { Icon } from "./icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { SlideFrame, SlideView } from "./slide";
 import { promptDialog } from "@amy-workspaice/suite/dialog";
 

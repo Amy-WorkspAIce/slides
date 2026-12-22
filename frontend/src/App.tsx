@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Api, AuthError, getApiKey, setApiKey } from "./api";
 import { DialogHost } from "@amy-workspaice/suite/dialog";
 import { useSuiteTheme } from "@amy-workspaice/suite/theme";
-import { Icon } from "./icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { DecksView } from "./views/DecksView";
 import { EditorView } from "./views/EditorView";
 import { SettingsView } from "./views/SettingsView";

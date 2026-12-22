@@ -18,7 +18,7 @@ import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
 import { FreeCanvas, FreeTools, newElement } from "../free";
 import { useDrag } from "@amy-workspaice/suite/drag";
-import { Icon } from "../icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { ShareButton } from "@amy-workspaice/suite/share";
 import { SlideFrame, SlideView } from "../slide";
 import { Present } from "./Present";

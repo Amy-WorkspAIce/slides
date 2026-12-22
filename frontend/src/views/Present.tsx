@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Deck } from "../api";
 import { SlideFrame, SlideView } from "../slide";
+import { Icon } from "@amy-workspaice/suite/icons";
 
 /**
  * Present mode: full screen, one slide at a time. Arrows, space, Page Up/Down, Home/End move;
@@ -66,13 +67,13 @@ export function Present({ deck, start, onClose }: { deck: Deck; start: number; o
       )}
       <div className={`present-bar ${hint ? "show" : ""}`} onClick={(e) => e.stopPropagation()}>
         <button className="link" onClick={() => go(at - 1)} disabled={at === 0} aria-label="Previous slide">
-          ‹
+          <Icon name="chevronLeft" />
         </button>
         <span className="readout">
           {at + 1} / {n}
         </span>
         <button className="link" onClick={() => go(at + 1)} disabled={at === n - 1} aria-label="Next slide">
-          ›
+          <Icon name="chevronRight" />
         </button>
         <button className="link" onClick={() => onClose(at)}>
           End (Esc)

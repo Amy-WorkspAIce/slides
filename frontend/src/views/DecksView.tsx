@@ -3,7 +3,7 @@ import type { Route } from "../App";
 import { DraftDialog } from "../ai";
 import { ago, whoDid, type Api, type Deck, type DeckSummary } from "../api";
 import { follow } from "../events";
-import { Icon } from "../icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { SlideFrame, SlideView } from "../slide";
 import { useFeature } from "@amy-workspaice/suite/theme";
 import { confirmDialog } from "@amy-workspaice/suite/dialog";

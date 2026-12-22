@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ago, whoDid, type Api, type Deck, type DeckDoc, type Revision } from "../api";
-import { Icon } from "../icons";
+import { Icon } from "@amy-workspaice/suite/icons";
 import { SlideFrame, SlideView } from "../slide";
 
 type Props = {
@@ -51,7 +51,7 @@ export function Revisions({ api, id, version, onRestored, onClose, onError }: Pr
         <div className="revision-preview">
           <div className="row-actions">
             <button className="link small" onClick={() => setOpen(null)}>
-              ← All versions
+              <Icon name="chevronLeft" size={14} /> All versions
             </button>
             <button className="primary" onClick={() => void restore()}>
               Restore this version
