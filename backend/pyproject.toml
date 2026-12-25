@@ -1,6 +1,6 @@
 [project]
 name = "amy-slides"
-version = "0.13.1"
+version = "0.14.0"
 description = "Slides: presentations for Amy-WorkspAIce, that Amy can build and edit."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"

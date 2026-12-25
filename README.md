@@ -53,8 +53,12 @@ kept in the deck's history.
   deck** from a description, **rewrite a slide** (shorter, punchier, more detail, or your own
   instruction), **split** a crowded slide into 2-3, and **write speaker notes** for a slide or
   the whole deck. Every result is shown before it changes anything.
+- **Sort the list** by last changed, name or who changed it last, either way, like Home's
+  Files page (`GET /api/decks?sort=&dir=`; `list_decks` takes them too).
 - **History**: every version, who made it (you or Amy); preview and restore. **Live**: when
-  Amy changes a deck you have open, it updates in place. **Trash** keeps deleted decks 30 days.
+  Amy changes a deck you have open, it updates in place; with unsaved changes of yours, theirs
+  are merged in, and it asks only where you both changed the same thing. Every tab of a
+  browser shares one stream of changes. **Trash** keeps deleted decks 30 days.
 - **Amy's tools (MCP)** at `/mcp`: `list_decks`, `read_deck`, `create_deck`, `add_slide`,
   `update_slide`, `move_slide`, `delete_slide`, `add_chart_slide` (bar, line, area, pie,
   scatter... drawn from numbers), `add_image_slide` (from a URL or base64), `add_element`,

@@ -7,15 +7,19 @@ import { Icon } from "@amy-workspaice/suite/icons";
 import { SlideFrame, SlideView } from "../slide";
 import { useFeature } from "@amy-workspaice/suite/theme";
 import { confirmDialog } from "@amy-workspaice/suite/dialog";
+import { SortControl, sortParams, useListSort, type ListSort } from "@amy-workspaice/suite/sort";
+
+const SORTS: ListSort[] = ["updated", "name", "updated_by"];
 
 type Props = { api: Api; onError: (e: unknown) => void; go: (r: Route) => void; trash?: boolean };
 
-/** All decks (or the trash), with their first slide: search and create. Updates live when Amy
+/** All decks (or the trash), with their first slide: search, sort and create. Updates live when Amy
  * changes one. */
 export function DecksView({ api, onError, go, trash = false }: Props) {
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [order, setOrder] = useListSort("slides:list-sort", SORTS);
   const [aiReady, setAiOn] = useState(false);
   const aiOn = useFeature("ai") && aiReady;
   const [drafting, setDrafting] = useState(false);
@@ -54,8 +58,8 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
   }
 
   const load = useCallback(() => {
-    api.decks(query, trash).then(setDecks).catch(onError);
-  }, [api, query, trash, onError]);
+    api.decks(query, trash, sortParams(order)).then(setDecks).catch(onError);
+  }, [api, query, trash, order, onError]);
 
   useEffect(() => {
     const t = setTimeout(load, query ? 200 : 0);
@@ -119,10 +123,13 @@ export function DecksView({ api, onError, go, trash = false }: Props) {
       {trash ? (
         <p className="muted small">Deleted presentations stay here for 30 days, then they're gone for good.</p>
       ) : (
-        <label className="search">
-          <Icon name="search" />
-          <input type="search" placeholder="Search titles and slides" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
+        <div className="list-tools">
+          <label className="search">
+            <Icon name="search" />
+            <input type="search" placeholder="Search titles and slides" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <SortControl value={order} onChange={setOrder} choices={SORTS} />
+        </div>
       )}
       {decks === null ? (
         <p className="muted">Loading…</p>

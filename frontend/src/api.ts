@@ -92,8 +92,8 @@ export class Api {
   }
 
   system = () => this.request<SystemInfo>("/api/system");
-  decks = (q = "", trash = false) =>
-    this.request<DeckSummary[]>(`/api/decks?q=${encodeURIComponent(q)}${trash ? "&trash=true" : ""}`);
+  decks = (q = "", trash = false, order: Record<string, string> = {}) =>
+    this.request<DeckSummary[]>(`/api/decks?${new URLSearchParams({ q, ...(trash ? { trash: "true" } : {}), ...order })}`);
   deck = (id: string) => this.request<DeckDoc>(`/api/decks/${id}`);
   present = (id: string, move: PresentMove) =>
     this.request<void>(`/api/decks/${id}/present`, { method: "POST", body: JSON.stringify(move) });

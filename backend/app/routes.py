@@ -6,6 +6,7 @@ import re
 from typing import Literal
 
 from amy_common.ai import AIClient, AIError
+from amy_common.files import FileError, sort_rows
 from amy_common.identity import AccessError
 from amy_common.images import TYPES, ImageError, Images
 from amy_common.sharing import actor_of
@@ -84,8 +85,14 @@ class DeckPatch(BaseModel):
 
 @router.get("/decks")
 async def list_decks(
-    request: Request, q: str = Query("", max_length=200), trash: bool = False
+    request: Request,
+    q: str = Query("", max_length=200),
+    trash: bool = False,
+    sort: str | None = None,
+    dir: str | None = None,
 ) -> list[dict]:
+    """Decks, newest first, or in the files API's order with ``sort`` and ``dir``
+    (updated, name, updated_by; asc or desc), the same as Home's Files page (AMY-212)."""
     db = _decks(request).db
     if q.strip() and not trash:
         found = [
@@ -93,10 +100,14 @@ async def list_decks(
             for d in db.search(q, limit=200)
         ]
     else:
-        found = db.list_decks(trash=trash)
+        found = db.list_decks(trash=trash, limit=2000 if sort else 500)
     seen = request.app.state.sharing.visible(actor_of(request))
     if seen is not None:
         found = [d | {"role": seen[d["id"]]} for d in found if d["id"] in seen]
+    try:
+        found = sort_rows(found, sort, dir)
+    except FileError as exc:
+        raise HTTPException(400, str(exc)) from exc
     covers = db.first_slides([d["id"] for d in found])
     return [d | {"cover": covers.get(d["id"])} for d in found]
 
@@ -181,7 +192,7 @@ async def present_move(request: Request, deck_id: str, move: PresentMove) -> Res
     Anyone who may view the deck may present it; nothing is stored."""
     _need(request, deck_id, "viewer")
     _get(request, deck_id)
-    _decks(request).events.publish_deck_only(
+    _decks(request).events.publish(
         deck_id, {"type": "present", **move.model_dump(), "by": _by(request)}
     )
     return Response(status_code=204)
@@ -372,7 +383,9 @@ async def image(request: Request, name: str) -> FileResponse:
 @router.get("/events")
 async def events(request: Request, deck: str | None = None) -> StreamingResponse:
     """Server-sent events: {"type": "created" | "changed" | "deleted", "deck", "version",
-    "by"} for one deck, or for all of them."""
+    "by"} and presenting moves ({"type": "present", ...}), for one deck or for every deck the
+    person can see. The browser opens the all-decks stream once and shares it between tabs
+    (AMY-213); the deck list ignores presenting moves."""
     hub = _decks(request).events
     channel = deck or ALL
     if deck:

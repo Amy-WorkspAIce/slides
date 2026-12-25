@@ -10,15 +10,15 @@ def _deck(client) -> str:
     return resp.json()["id"]
 
 
-def test_present_move_reaches_the_deck_only():
+def test_present_move_reaches_the_deck_and_the_shared_stream():
     events = Events()
     deck = events.subscribe("d1")
     other = events.subscribe("d2")
-    listing = events.subscribe(ALL)
-    events.publish_deck_only("d1", {"type": "present", "at": 3})
+    everything = events.subscribe(ALL)
+    events.publish("d1", {"type": "present", "at": 3})
     assert deck.get_nowait() == {"deck": "d1", "type": "present", "at": 3}
+    assert everything.get_nowait() == {"deck": "d1", "type": "present", "at": 3}
     assert other.empty()
-    assert listing.empty()
 
 
 def test_present_relay_accepts_a_move(client):

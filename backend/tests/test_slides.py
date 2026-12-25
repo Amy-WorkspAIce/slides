@@ -178,3 +178,21 @@ def test_markdown_helpers():
     assert model.runs("a **b** *c* `d`") == [("", "a "), ("bold", "b"), ("", " "), ("italic", "c"),
                                              ("", " "), ("code", "d")]  # fmt: skip
     assert model.as_text("- **x**\n  - y") == "- x\n  - y"
+
+
+def test_the_deck_list_sorts_like_home(client, mcp):
+    for title in ("banana", "Apple", "cherry"):
+        client.post("/api/decks", json={"title": title}, headers=AUTH)
+
+    def titles(q):
+        return [d["title"] for d in client.get(f"/api/decks?{q}", headers=AUTH).json()]
+
+    assert titles("") == ["cherry", "Apple", "banana"]
+    assert titles("sort=name") == ["Apple", "banana", "cherry"]
+    assert titles("sort=name&dir=desc") == ["cherry", "banana", "Apple"]
+    assert titles("sort=updated&dir=asc") == ["banana", "Apple", "cherry"]
+    assert client.get("/api/decks?sort=colour", headers=AUTH).status_code == 400
+    text, err = mcp.call("list_decks", sort="name")
+    assert not err and text.index('"Apple"') < text.index('"banana"') < text.index('"cherry"')
+    _, err = mcp.call("list_decks", sort="colour")
+    assert err

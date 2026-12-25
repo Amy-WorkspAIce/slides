@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import httpx
 from amy_common import charts, diagrams
+from amy_common.files import FileError, sort_rows
 from amy_common.identity import AccessError, current
 from amy_common.images import MAX_BYTES, ImageError, Images
 from amy_common.mcp import McpTool, ToolFailed
@@ -41,6 +42,18 @@ INSTRUCTIONS = (
 )
 
 DECK = {"type": "string", "description": "The deck's id or exact title"}
+LIST_ORDER = {
+    "sort": {
+        "type": "string",
+        "enum": ["updated", "name", "updated_by"],
+        "description": "Order: updated (default, newest first), name, or updated_by",
+    },
+    "dir": {
+        "type": "string",
+        "enum": ["asc", "desc"],
+        "description": "Direction (optional; newest first and A to Z by default)",
+    },
+}
 NUMBER = {"type": "integer", "minimum": 1, "description": "Slide number (1 is the first)"}
 TEXT = {
     "title": {"type": "string"},
@@ -215,8 +228,16 @@ def tools(
 
     async def list_decks(args: dict) -> str:
         query = str(args.get("query") or "").strip()
-        found = decks.db.search(query, limit=200) if query else decks.db.list_decks(limit=500)
-        found = seen(found)[:25]
+        order = args.get("sort") or None
+        found = (
+            decks.db.search(query, limit=200)
+            if query
+            else decks.db.list_decks(limit=2000 if order else 500)
+        )
+        try:
+            found = sort_rows(seen(found), order, args.get("dir") or None)[:25]
+        except FileError as exc:
+            raise ToolFailed(str(exc)) from exc
         if not found:
             return "No decks match." if query else "There are no decks yet."
         return "\n".join(
@@ -563,10 +584,13 @@ def tools(
         McpTool(
             "list_decks",
             "Find decks",
-            "List the user's slide decks, most recently changed first, or find them by words "
-            "in their title or slides.",
+            "List the user's slide decks, most recently changed first (or sorted by name or by "
+            "who changed them last), or find them by words in their title or slides.",
             list_decks,
-            {"query": {"type": "string", "description": "Words to look for (optional)"}},
+            {
+                "query": {"type": "string", "description": "Words to look for (optional)"},
+                **LIST_ORDER,
+            },
             read_only=True,
         ),
         McpTool(

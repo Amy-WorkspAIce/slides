@@ -18,6 +18,7 @@ import {
 import { ThemeMenu } from "../ThemeMenu";
 import { AiMenu, ProposalDialog, type Proposal } from "../ai";
 import { follow } from "../events";
+import { mergeDeck, pick } from "../deckmerge";
 import { FreeCanvas, FreeTools, newElement, type ChangeElements } from "../free";
 import { useDrag } from "@amy-workspaice/suite/drag";
 import { Icon } from "@amy-workspaice/suite/icons";
@@ -47,8 +48,9 @@ const imagesIn = (files: FileList | null | undefined) => Array.from(files ?? [])
 
 /**
  * One deck: slides down the side, the selected slide large and editable in place, speaker
- * notes under it. Saves as you type. When Amy (or another tab) changes the deck it reloads,
- * or asks which version to keep if you have unsaved changes.
+ * notes under it. Saves as you type. When Amy (or another tab) changes the deck it reloads; with
+ * unsaved changes here, their changes are merged into yours (see deckmerge), and only where you
+ * both changed the same thing does it ask which to keep.
  *
  * Undo (Ctrl+Z) and redo (Ctrl+Shift+Z or Ctrl+Y) cover every edit in this tab: text, notes,
  * the title, layouts, the deck's look, adding, moving and deleting slides, and everything on a
@@ -61,7 +63,7 @@ export function EditorView({ api, id, onError, go }: Props) {
   const [title, setTitle] = useState("");
   const [current, setCurrent] = useState(0);
   const [status, setStatus] = useState<Status>("saved");
-  const [conflict, setConflict] = useState<DeckDoc | null>(null);
+  const [conflict, setConflict] = useState<{ theirs: DeckDoc; places: number } | null>(null);
   const [notice, setNotice] = useState("");
   const [deleted, setDeleted] = useState(false);
   const [panel, setPanel] = useState(false);
@@ -98,6 +100,7 @@ export function EditorView({ api, id, onError, go }: Props) {
   const again = useRef(false);
   const deckRef = useRef<Deck | null>(null);
   const titleRef = useRef("");
+  const base = useRef<{ deck: Deck; title: string } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const show = useCallback((d: DeckDoc) => {
@@ -107,6 +110,7 @@ export function EditorView({ api, id, onError, go }: Props) {
     setTitle(d.title);
     deckRef.current = d.deck;
     titleRef.current = d.title;
+    base.current = { deck: d.deck, title: d.title };
     version.current = d.version;
     dirty.current = false;
     past.current = [];
@@ -129,6 +133,34 @@ export function EditorView({ api, id, onError, go }: Props) {
       .catch(() => {});
   }, [api, id, show, onError]);
 
+  /** Bring a newer save from elsewhere into the unsaved edits here, keeping both. */
+  const mergeIn = useCallback((theirs: DeckDoc) => {
+    if (!deckRef.current || theirs.version <= version.current) return;
+    const from = base.current ?? { deck: theirs.deck, title: theirs.title };
+    const merged = mergeDeck(from.deck, theirs.deck, deckRef.current);
+    const title = pick(from.title, theirs.title, titleRef.current);
+    const places = merged.conflicts + (title.conflict ? 1 : 0);
+    deckRef.current = merged.deck;
+    titleRef.current = title.value;
+    base.current = { deck: theirs.deck, title: theirs.title };
+    version.current = theirs.version;
+    dirty.current = true;
+    past.current = [];
+    future.current = [];
+    lastEdit.current = null;
+    setSteps((n) => n + 1);
+    setDoc({ ...theirs, deck: merged.deck, title: title.value });
+    setDeck(merged.deck);
+    setTitle(title.value);
+    setCurrent((c) => Math.min(c, Math.max(0, merged.deck.slides.length - 1)));
+    setStatus("unsaved");
+    if (places) setConflict({ theirs, places });
+    else {
+      setNotice(`${whoDid(theirs.updated_by)} changed this presentation too. Their changes are merged with yours.`);
+      setTimeout(() => setNotice(""), 6000);
+    }
+  }, []);
+
   const save = useCallback(async () => {
     if (timer.current) clearTimeout(timer.current);
     if (!dirty.current || !deckRef.current) return;
@@ -138,10 +170,12 @@ export function EditorView({ api, id, onError, go }: Props) {
     }
     saving.current = true;
     const started = edits.current;
+    const sent = { deck: deckRef.current, title: titleRef.current };
     setStatus("saving");
     try {
-      const saved = await api.save(id, { title: titleRef.current, deck: deckRef.current, base_version: version.current });
+      const saved = await api.save(id, { ...sent, base_version: version.current });
       version.current = saved.version;
+      base.current = sent;
       setDoc((d) => (d ? { ...d, ...saved } : d));
       if (edits.current === started) {
         dirty.current = false;
@@ -149,8 +183,8 @@ export function EditorView({ api, id, onError, go }: Props) {
       } else again.current = true;
     } catch (e) {
       if (e instanceof ConflictError) {
-        setConflict(e.current);
-        setStatus("conflict");
+        mergeIn(e.current);
+        again.current = true;
       } else {
         setStatus("error");
         onError(e);
@@ -162,7 +196,7 @@ export function EditorView({ api, id, onError, go }: Props) {
         void save();
       }
     }
-  }, [api, id, onError]);
+  }, [api, id, onError, mergeIn]);
 
   const changed = useCallback(() => {
     if (viewOnly.current) {
@@ -193,18 +227,23 @@ export function EditorView({ api, id, onError, go }: Props) {
         if (ev.type === "deleted") setDeleted(true);
         if (ev.type === "created") setDeleted(false);
         if (ev.type !== "changed" || (ev.version ?? 0) <= version.current) return;
-        if (dirty.current) return;
+        if (dirty.current && saving.current) return;
         api
           .deck(id)
           .then((next) => {
-            if (dirty.current || next.version <= version.current) return;
+            if (next.version <= version.current || saving.current) return;
+            if (dirty.current) {
+              mergeIn(next);
+              void save();
+              return;
+            }
             show(next);
             setNotice(`${whoDid(next.updated_by)} just updated this presentation.`);
             setTimeout(() => setNotice(""), 5000);
           })
           .catch(() => {});
       }),
-    [api, id, show],
+    [api, id, show, mergeIn, save],
   );
 
   /** Keep the state before an edit for undo; edits with the same key in a row are one step. */
@@ -386,12 +425,16 @@ export function EditorView({ api, id, onError, go }: Props) {
     }
   }
 
-  async function keepMine() {
-    if (!conflict) return;
-    version.current = conflict.version;
+  function takeTheirs() {
+    if (!conflict || viewOnly.current) return;
+    remember();
+    deckRef.current = conflict.theirs.deck;
+    titleRef.current = conflict.theirs.title;
+    setDeck(conflict.theirs.deck);
+    setTitle(conflict.theirs.title);
+    setCurrent((c) => Math.min(c, Math.max(0, conflict.theirs.deck.slides.length - 1)));
     setConflict(null);
-    dirty.current = true;
-    await save();
+    changed();
   }
 
   async function presenterView() {
@@ -487,13 +530,14 @@ export function EditorView({ api, id, onError, go }: Props) {
       {conflict && (
         <div className="banner-row warn-row">
           <span>
-            {whoDid(conflict.updated_by)} changed this presentation while you were editing.
+            {whoDid(conflict.theirs.updated_by)} changed this presentation while you were editing. Their changes are merged with
+            yours, except {conflict.places === 1 ? "one place" : `${conflict.places} places`} you both changed, where yours is kept.
           </span>
-          <button className="secondary" onClick={() => show(conflict)}>
-            Use theirs
+          <button className="secondary" onClick={takeTheirs}>
+            Use theirs instead
           </button>
-          <button className="secondary" onClick={() => void keepMine()}>
-            Keep mine
+          <button className="secondary" onClick={() => setConflict(null)}>
+            Keep this
           </button>
           <span className="muted small">Either way, the other version stays in History.</span>
         </div>
