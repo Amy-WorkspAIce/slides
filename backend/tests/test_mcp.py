@@ -142,6 +142,8 @@ def test_chart_and_image_slides(client, mcp):
         ({"data": "%%%"}, "valid base64"),
         ({"data": base64.b64encode(b"hi").decode()}, "isn't a PNG"),
         ({"url": "ftp://x"}, "http"),
+        ({"url": "http://192.168.50.132/logo.png"}, "inside your network"),
+        ({"url": "http://127.0.0.1:8520/api/health"}, "inside your network"),
     ]:
         text, err = mcp.call("add_image_slide", deck="Q3", **args)
         assert err and advice in text, (args, text)
