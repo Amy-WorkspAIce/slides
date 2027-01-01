@@ -1,0 +1,13 @@
+{
+  "answers": [
+    {
+      "match": "You write presentation decks",
+      "reply": "{\"title\": \"Garden club plans\", \"slides\": [{\"layout\": \"title\", \"title\": \"Garden club plans\", \"subtitle\": \"Spring 2027\"}, {\"layout\": \"bullets\", \"title\": \"What we grow\", \"body\": \"- Tomatoes\\n- Beans\\n- Herbs\", \"notes\": \"Start with what people asked for.\"}, {\"layout\": \"bullets\", \"title\": \"Next steps\", \"body\": \"- Order seeds\\n- Book the plot\", \"notes\": \"Close with dates.\"}]}"
+    },
+    {
+      "match": "notes",
+      "reply": "{\"notes\": [\"Say that revenue grew 18 percent and thank the sales team.\"]}"
+    }
+  ],
+  "default": "This is a reply from the test AI."
+}
