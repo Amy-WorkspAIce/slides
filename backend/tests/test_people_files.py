@@ -104,3 +104,26 @@ def test_amy_works_as_the_person(hub):
     text, err = call(kim, "delete_deck", deck=item_id)
     assert err and "only view" in text
     assert "Sam plan" in call({}, "list_decks")[0]
+
+
+def test_new_menu_and_search_as_the_person(hub):
+    now = int(time.time())
+
+    def person(name):
+        t = sign_token(SECRET, {"kind": "access", "name": name, "role": "member", "aud": "slides",
+                                "iat": now, "exp": now + 300})  # fmt: skip
+        return {"Authorization": f"Bearer {t}"}
+
+    sam, kim = person("sam"), person("kim")
+    assert hub.get("/api/create", headers=sam).json() == {"kinds": ["deck"]}
+    r = hub.post("/api/create/deck", headers=sam, json={"title": "Quarterly zeppelin plan"})
+    assert r.status_code == 201, r.text
+    made = r.json()
+    assert made["open"] == f"/d/{made['id']}" and made["title"] == "Quarterly zeppelin plan"
+    assert hub.get(f"/api/decks/{made['id']}", headers=sam).status_code == 200
+    got = hub.get("/api/search?q=zeppelin", headers=sam).json()
+    assert [(i["id"], i["kind"], i["open"]) for i in got["items"]] == [
+        (made["id"], "deck", made["open"])
+    ]
+    assert hub.get("/api/search?q=zeppelin", headers=kim).json()["items"] == []
+    assert hub.post("/api/create/page", headers=sam, json={}).status_code == 404

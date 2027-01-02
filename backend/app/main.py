@@ -19,7 +19,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import __version__, backup_export, routes, tools
+from app import __version__, backup_export, routes, search_api, tools
 from app.config import Settings, get_settings
 from app.db import Database
 from app.file_api import SlidesFiles
@@ -76,9 +76,9 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.include_router(app.state.people.router())
     app.include_router(routes.router)
     app.include_router(app.state.sharing.router(require_api_key))
-    app.include_router(
-        files_router(SlidesFiles(app.state.decks, app.state.sharing), require_api_key)
-    )
+    files = SlidesFiles(app.state.decks, app.state.sharing)
+    app.include_router(files_router(files, require_api_key))
+    app.include_router(search_api.search(files, require_api_key))
     app.include_router(app.state.hub_accounts.router(require_api_key))
     app.include_router(routes.mcp)
     _mount_frontend(app, settings)
