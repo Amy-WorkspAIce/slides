@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { getPref, setPref, type Api, type SystemInfo } from "../api";
+import { getPref, setPref, type AiModels, type Api, type SystemInfo } from "../api";
 import { SuiteThemeNote, useSuiteTheme } from "@amy-workspaice/suite/theme";
 
 function AiModel({ api }: { api: Api }) {
-  const [models, setModels] = useState<{ configured: boolean; models: string[]; error: string | null } | null>(null);
+  const [models, setModels] = useState<AiModels | null>(null);
   const [chosen, setChosen] = useState("");
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -34,8 +34,14 @@ function AiModel({ api }: { api: Api }) {
             setTimeout(() => setSaved(false), 2000);
           }}
         >
-          <option value="">Automatic (the first chat model)</option>
-          {chosen && !models.models.includes(chosen) && <option value={chosen}>{chosen} (not available)</option>}
+          <option value="">
+            {models.suite_default
+              ? `Suite default (${models.suite_default.name ?? models.suite_default.model ?? "none installed"})`
+              : "Automatic (the first chat model)"}
+          </option>
+          {chosen && !models.models.includes(chosen) && (
+            <option value={chosen}>{chosen} (not available{models.suite_default ? ", using the suite default" : ""})</option>
+          )}
           {models.models.map((m) => (
             <option key={m} value={m}>
               {m}
@@ -43,6 +49,7 @@ function AiModel({ api }: { api: Api }) {
           ))}
         </select>
       </label>
+      <p className="muted small">The suite default is the writing model chosen once in the AI Platform's Settings, for every app.</p>
       {saved && <p className="ok small">Saved.</p>}
     </>
   );

@@ -38,14 +38,9 @@ MAX_TOKENS = 4000
 
 
 async def pick_model(ai: AIClient, db: Database) -> str:
-    """The model chosen in Settings, or the first chat model the AI Platform has."""
-    chosen = db.setting("ai_model")
-    if chosen:
-        return chosen
-    models = await ai.chat_models()
-    if not models:
-        raise AIError("The AI Platform has no chat models yet. Download one there first.")
-    return models[0].id
+    """The model chosen in Settings while it's installed, else the suite's writing model,
+    chosen once in the AI Platform (AMY-269)."""
+    return await ai.model_for("writing", db.setting("ai_model") or None)
 
 
 def parse_json(text: str):

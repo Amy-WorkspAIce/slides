@@ -308,6 +308,8 @@ class FakeAI:
             return httpx.Response(
                 200, json={"data": [{"id": "ollama/embed-x"}, {"id": "ollama/qwen3:8b"}]}
             )
+        if request.method == "GET":
+            return httpx.Response(404, json={"detail": "Not Found"})
         body = json.loads(request.content)
         self.requests.append(body)
         system = body["messages"][0]["content"]
@@ -337,6 +339,7 @@ def test_ai_not_connected(client):
         "configured": False,
         "models": [],
         "error": None,
+        "suite_default": None,
     }
     r = client.post("/api/ai/deck", headers=AUTH, json={"prompt": "A talk on bees"})
     assert r.status_code == 502 and "No AI Platform" in r.json()["detail"]

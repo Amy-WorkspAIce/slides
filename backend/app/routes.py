@@ -275,13 +275,10 @@ async def put_settings(request: Request, body: AppSettings) -> dict:
 
 @router.get("/ai/models")
 async def ai_models(request: Request) -> dict:
-    ai = _ai(request)
-    if not ai.configured:
-        return {"configured": False, "models": [], "error": None}
-    try:
-        return {"configured": True, "models": [m.id for m in await ai.chat_models()], "error": None}
-    except AIError as exc:
-        return {"configured": True, "models": [], "error": str(exc)}
+    """Installed models for the picker, and ``suite_default``: the suite's writing model,
+    which Slides uses unless one is picked here (AMY-269)."""
+    out = await _ai(request).choices("writing", _decks(request).db.setting("ai_model") or None)
+    return {k: out[k] for k in ("configured", "models", "error", "suite_default")}
 
 
 async def _run_ai(request: Request, job):

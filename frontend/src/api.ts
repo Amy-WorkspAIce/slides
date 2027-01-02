@@ -125,7 +125,7 @@ export class Api {
 
   settings = () => this.request<AppSettings>("/api/settings");
   saveSettings = (s: AppSettings) => this.request<AppSettings>("/api/settings", { method: "PUT", body: JSON.stringify(s) });
-  aiModels = () => this.request<{ configured: boolean; models: string[]; error: string | null }>("/api/ai/models");
+  aiModels = () => this.request<AiModels>("/api/ai/models");
   aiDeck = (prompt: string, slides: number, theme: Theme) =>
     this.request<{ title: string; deck: Deck }>("/api/ai/deck", { method: "POST", body: JSON.stringify({ prompt, slides, theme }) });
   aiRewrite = (slide: Slide, mode: RewriteMode, instruction = "") =>
@@ -278,3 +278,12 @@ export function ago(ts: number): string {
   if (s < 7 * 86400) return `${Math.floor(s / 86400)} days ago`;
   return new Date(ts * 1000).toLocaleDateString();
 }
+
+/** Installed models, and the suite's writing model chosen once in the AI Platform (AMY-269;
+ * null from an older one). */
+export type AiModels = {
+  configured: boolean;
+  models: string[];
+  error: string | null;
+  suite_default?: { model: string | null; name: string | null } | null;
+};
