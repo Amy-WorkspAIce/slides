@@ -73,7 +73,7 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     )
     app.include_router(backup_router(settings.data_dir, "slides", __version__, exporter=exporter))
     app.include_router(routes.public)
-    app.include_router(app.state.people.router())
+    app.include_router(app.state.people.router(databases=[settings.data_dir / "slides.db"]))
     app.include_router(routes.router)
     app.include_router(app.state.sharing.router(require_api_key))
     files = SlidesFiles(app.state.decks, app.state.sharing)
