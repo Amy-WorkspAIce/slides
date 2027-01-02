@@ -52,8 +52,8 @@ are light.
 
 ## AI in the editor
 
-`app/assist.py`, through the AI Platform's `/v1/chat/completions` (`app/ai.py`, Tavern's
-client). Each job asks for JSON in the deck's own shape and runs the answer through
+`app/assist.py`, through the AI Platform's `/v1/chat/completions` (`amy_common.ai`, the suite's
+shared client; the suite's writing model unless one is picked in Settings). Each job asks for JSON in the deck's own shape and runs the answer through
 `deck.clean_slide`, so a model can't add anything the editor couldn't (no images, no free
 layout from a draft). Nothing is saved on the server: the browser shows the proposal and the
 user accepts it, which is an ordinary edit (and a revision). The model is the one picked in
